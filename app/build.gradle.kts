@@ -29,6 +29,11 @@ android {
     }
 
     signingConfigs {
+        // The project's own debug key, so that debug and qa builds keep updating installed copies
+        // whatever the computer's shared debug key is. Without it they use the shared one.
+        keystoreProperties.getProperty("debugStoreFile")?.let { path ->
+            getByName("debug") { storeFile = file(path) }
+        }
         if (keystoreProperties.isNotEmpty()) {
             create("release") {
                 storeFile = file(keystoreProperties.getProperty("storeFile"))
