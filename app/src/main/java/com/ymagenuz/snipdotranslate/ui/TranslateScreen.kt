@@ -85,54 +85,58 @@ fun TranslateScreen(
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .safeDrawingPadding()
-            .verticalScroll(scroll)
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Header(updateAvailable = viewModel.update != null, onHistory = onHistory, onSettings = onSettings)
-        LanguageBar(settings, viewModel)
-        InputCard(viewModel, running = state.status == RunStatus.RUNNING, mode = state.mode)
+    Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scroll)
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Header(updateAvailable = viewModel.update != null, onHistory = onHistory, onSettings = onSettings)
+            LanguageBar(settings, viewModel)
+            InputCard(viewModel, running = state.status == RunStatus.RUNNING, mode = state.mode)
 
-        if (state.status != RunStatus.IDLE) {
-            AppCard {
-                ResultPane(
-                    state = state,
-                    actions = ResultActions(
-                        onStop = viewModel.session::stop,
-                        onRetry = viewModel.session::retry,
-                        onStopBack = viewModel.session::stopBackTranslation,
-                        onOpenSettings = onApiSettings,
-                        backTranslationOn = settings.backTranslation,
-                        onToggleBack = viewModel::setBackTranslation,
-                        onShare = { shareText(context, it) },
-                    ),
-                    modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            if (state.status != RunStatus.IDLE) {
+                AppCard {
+                    ResultPane(
+                        state = state,
+                        actions = ResultActions(
+                            onStop = viewModel.session::stop,
+                            onRetry = viewModel.session::retry,
+                            onStopBack = viewModel.session::stopBackTranslation,
+                            onOpenSettings = onApiSettings,
+                            backTranslationOn = settings.backTranslation,
+                            onToggleBack = viewModel::setBackTranslation,
+                            onShare = { shareText(context, it) },
+                            onOpenLink = { openLink(context, it) },
+                        ),
+                        modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                    )
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                QuickAction(AppIcons.Camera, stringResource(R.string.action_camera), onTakePhoto, Modifier.weight(1f))
+                QuickAction(AppIcons.Image, stringResource(R.string.action_photo), onPickPhoto, Modifier.weight(1f))
+                QuickAction(AppIcons.Mic, stringResource(R.string.action_interpret), onInterpret, Modifier.weight(1f))
+            }
+
+            SetupCard(viewModel, settings, onApiSettings, onSelectionSettings)
+
+            if (history.isNotEmpty()) {
+                Recent(
+                    entries = history.take(RECENT_ITEMS),
+                    onOpen = { entry ->
+                        viewModel.openHistoryEntry(entry)
+                        scope.launch { scroll.animateScrollTo(0) }
+                    },
+                    onSeeAll = onHistory,
                 )
             }
         }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            QuickAction(AppIcons.Camera, stringResource(R.string.action_camera), onTakePhoto, Modifier.weight(1f))
-            QuickAction(AppIcons.Image, stringResource(R.string.action_photo), onPickPhoto, Modifier.weight(1f))
-            QuickAction(AppIcons.Mic, stringResource(R.string.action_interpret), onInterpret, Modifier.weight(1f))
-        }
-
-        SetupCard(viewModel, settings, onApiSettings, onSelectionSettings)
-
-        if (history.isNotEmpty()) {
-            Recent(
-                entries = history.take(RECENT_ITEMS),
-                onOpen = { entry ->
-                    viewModel.openHistoryEntry(entry)
-                    scope.launch { scroll.animateScrollTo(0) }
-                },
-                onSeeAll = onHistory,
-            )
-        }
+        // At the top of the page, in view however far the result is scrolled.
+        RunningLine(state.status == RunStatus.RUNNING)
     }
 }
 

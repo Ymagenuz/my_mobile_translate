@@ -56,6 +56,8 @@ data class AppSettings(
     val selectTileAdded: Boolean = false,
     val clipboardTileAdded: Boolean = false,
     val setupDismissed: Boolean = false,
+    // When the text the clipboard tile last translated was copied; 0 before the first.
+    val lastTileClipMs: Long = 0,
 ) {
     fun configFor(providerId: String): ApiProviderConfig =
         apiConfigs[providerId] ?: providerDefaultConfig(providerId)
@@ -112,6 +114,7 @@ class SettingsStore(
         selectTileAdded = preferences[SELECT_TILE_ADDED] ?: false,
         clipboardTileAdded = preferences[CLIPBOARD_TILE_ADDED] ?: false,
         setupDismissed = preferences[SETUP_DISMISSED] ?: false,
+        lastTileClipMs = preferences[LAST_TILE_CLIP] ?: 0,
     )
 
     private fun decodeConfigs(text: String?): Map<String, ApiProviderConfig> {
@@ -161,6 +164,7 @@ class SettingsStore(
         preferences[SELECT_TILE_ADDED] = settings.selectTileAdded
         preferences[CLIPBOARD_TILE_ADDED] = settings.clipboardTileAdded
         preferences[SETUP_DISMISSED] = settings.setupDismissed
+        preferences[LAST_TILE_CLIP] = settings.lastTileClipMs
         if (settings.interpretSpeakers.isEmpty()) {
             preferences.remove(INTERPRET_SPEAKERS)
         } else {
@@ -189,5 +193,6 @@ class SettingsStore(
         val SELECT_TILE_ADDED = booleanPreferencesKey("select_tile_added")
         val CLIPBOARD_TILE_ADDED = booleanPreferencesKey("clipboard_tile_added")
         val SETUP_DISMISSED = booleanPreferencesKey("setup_dismissed")
+        val LAST_TILE_CLIP = longPreferencesKey("last_tile_clip_ms")
     }
 }

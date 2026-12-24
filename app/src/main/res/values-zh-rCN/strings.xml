@@ -57,6 +57,7 @@
     <string name="action_save">保存</string>
     <string name="action_cancel">取消</string>
     <string name="action_edit">编辑</string>
+    <string name="action_new_text">重新输入</string>
     <string name="action_select_again">重新选词</string>
     <string name="action_back">返回</string>
     <string name="action_open_settings">打开设置</string>

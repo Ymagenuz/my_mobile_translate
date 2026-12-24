@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon as PlatformIcon
+import android.net.Uri
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.BorderStroke
@@ -42,6 +43,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ymagenuz.snipdotranslate.core.ClipInfo
+import com.ymagenuz.snipdotranslate.core.openableLink
 
 /** The row at the top of a page: Back, the page's name, and its own actions. */
 @Composable
@@ -175,6 +178,9 @@ fun plainPreview(markdown: String): String =
         .filter { it.isNotEmpty() }
         .joinToString(" ")
 
+// ClipDescription.EXTRA_IS_SENSITIVE, which apps set on older Android too, where the constant isn't there.
+private const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
+
 fun copyToClipboard(context: Context, label: String, text: String) {
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
 }
@@ -186,6 +192,16 @@ fun clipboardText(context: Context): String? {
     return clip.getItemAt(0).coerceToText(context)?.toString()?.takeIf { it.isNotBlank() }
 }
 
+/** What's on the clipboard, without reading it, which Android would tell the user about; null when it's empty. */
+fun clipInfo(context: Context): ClipInfo? {
+    val clip = context.getSystemService(ClipboardManager::class.java).primaryClipDescription ?: return null
+    return ClipInfo(
+        label = clip.label?.toString(),
+        copiedAtMs = clip.timestamp,
+        sensitive = clip.extras?.getBoolean(EXTRA_IS_SENSITIVE) == true,
+    )
+}
+
 /** Opens Android's share sheet for [text]. From a service, pass [newTask]. */
 fun shareText(context: Context, text: String, newTask: Boolean = false) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
@@ -195,6 +211,23 @@ fun shareText(context: Context, text: String, newTask: Boolean = false) {
         context.startActivity(chooser)
     } catch (_: ActivityNotFoundException) {
         // Nothing on this phone takes shared text.
+    }
+}
+
+/** Opens a web or mail link in its app and says whether one opened. Any other link stays shut. */
+fun openLink(context: Context, href: String): Boolean {
+    val uri = Uri.parse(openableLink(href) ?: return false)
+    val open = if (uri.scheme == "mailto") {
+        Intent(Intent.ACTION_SENDTO, uri)
+    } else {
+        Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+    }
+    return try {
+        context.startActivity(open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (_: ActivityNotFoundException) {
+        // Nothing on this phone opens such links.
+        false
     }
 }
 

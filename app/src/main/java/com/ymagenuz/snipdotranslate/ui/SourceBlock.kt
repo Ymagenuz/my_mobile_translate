@@ -3,11 +3,15 @@ package com.ymagenuz.snipdotranslate.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -22,6 +26,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,7 +57,11 @@ fun CaptionAction(icon: ImageVector, text: String, onClick: () -> Unit) {
     }
 }
 
-/** The source text in an editable field, translated again with the corrections. */
+/**
+ * The source text in an editable field: corrections to translate again, or new text to type.
+ * With [enterTranslates], the keyboard's Enter key translates instead of starting a new line.
+ * [onPaste] adds a button for the clipboard's text.
+ */
 @Composable
 fun SourceEditor(
     label: String,
@@ -60,6 +69,8 @@ fun SourceEditor(
     onDraftChange: (TextFieldValue) -> Unit,
     onTranslate: () -> Unit,
     onCancel: () -> Unit,
+    enterTranslates: Boolean = false,
+    onPaste: (() -> Unit)? = null,
 ) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -67,11 +78,14 @@ fun SourceEditor(
     OutlinedTextField(
         value = draft,
         onValueChange = onDraftChange,
+        placeholder = { Text(stringResource(R.string.input_label), style = MaterialTheme.typography.bodyMedium) },
         minLines = 2,
         maxLines = 8,
         textStyle = MaterialTheme.typography.bodyMedium,
         shape = MaterialTheme.shapes.medium,
         colors = fieldColors(),
+        keyboardOptions = if (enterTranslates) KeyboardOptions(imeAction = ImeAction.Go) else KeyboardOptions.Default,
+        keyboardActions = KeyboardActions(onGo = { if (draft.text.isNotBlank()) onTranslate() }),
         modifier = Modifier
             .fillMaxWidth()
             .focusRequester(focus),
@@ -82,5 +96,11 @@ fun SourceEditor(
             Text(stringResource(R.string.action_translate))
         }
         TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) }
+        if (onPaste != null) {
+            Spacer(Modifier.weight(1f))
+            FilledTonalIconButton(onClick = onPaste) {
+                Icon(AppIcons.Paste, contentDescription = stringResource(R.string.action_paste), modifier = Modifier.size(20.dp))
+            }
+        }
     }
 }

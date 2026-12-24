@@ -1,7 +1,6 @@
 package com.ymagenuz.snipdotranslate.entry
 
 import android.app.Application
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -14,6 +13,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -22,7 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -36,6 +35,7 @@ import androidx.lifecycle.viewModelScope
 import com.ymagenuz.snipdotranslate.R
 import com.ymagenuz.snipdotranslate.SnipDoApp
 import com.ymagenuz.snipdotranslate.core.incomingText
+import com.ymagenuz.snipdotranslate.core.isNewClip
 import com.ymagenuz.snipdotranslate.data.AppSettings
 import com.ymagenuz.snipdotranslate.domain.RunStatus
 import com.ymagenuz.snipdotranslate.domain.TranslationRequest
@@ -50,6 +50,9 @@ import com.ymagenuz.snipdotranslate.ui.SnipDoTheme
 import com.ymagenuz.snipdotranslate.ui.SourceEditor
 import com.ymagenuz.snipdotranslate.ui.SourcePreview
 import com.ymagenuz.snipdotranslate.ui.UiLanguage
+import com.ymagenuz.snipdotranslate.ui.clipInfo
+import com.ymagenuz.snipdotranslate.ui.clipboardText
+import com.ymagenuz.snipdotranslate.ui.openLink
 import com.ymagenuz.snipdotranslate.ui.shareText
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -60,11 +63,66 @@ class PopupViewModel(application: Application) : AndroidViewModel(application) {
     val session = app.newSession(viewModelScope)
     val settings = app.settingsStore.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
+    /** The text being typed or corrected, kept here through a rotation; null while the source is only shown. */
+    var draft by mutableStateOf<TextFieldValue?>(null)
+        private set
+
+    private val idle get() = session.state.value.status == RunStatus.IDLE
+
+    /** Whether there's nothing to show yet. */
+    val isEmpty get() = idle && draft == null
+
     fun translate(text: String) {
         viewModelScope.launch {
             val current = app.settingsStore.current()
             session.translate(TranslationRequest(text, false, current.sourceLanguage, current.targetLanguage))
+            // Only now, so the sheet always has one or the other to show.
+            draft = null
         }
+    }
+
+    /** Translates what was just copied, or opens the box to type in when there's nothing new. */
+    fun openFromTile() {
+        viewModelScope.launch {
+            val clip = clipInfo(app)
+            val text = clip
+                ?.takeIf { isNewClip(it, app.settingsStore.current().lastTileClipMs) }
+                ?.let { incomingText(clipboardText(app)) }
+            if (text != null) {
+                app.settingsStore.update { it.copy(lastTileClipMs = clip.copiedAtMs) }
+                translate(text)
+            } else if (!idle || draft == null) {
+                // Otherwise text typed before leaving the sheet is still there to finish.
+                typeNew()
+            }
+        }
+    }
+
+    /** Swaps the result for an empty box, stopping a translation that's still running. */
+    fun typeNew() {
+        session.clear()
+        draft = TextFieldValue()
+    }
+
+    fun edit(source: String) {
+        draft = TextFieldValue(source, TextRange(source.length))
+    }
+
+    fun cancelEdit() {
+        draft = null
+    }
+
+    /** Ignored once the box has closed: the keyboard still hands over its last word then, which would open it again. */
+    fun onDraftChange(value: TextFieldValue) {
+        if (draft != null) draft = value
+    }
+
+    /** Puts the clipboard's text in the box, in place of what's selected there. */
+    fun paste() {
+        val current = draft ?: return
+        val pasted = clipboardText(app) ?: return
+        val text = current.text.replaceRange(current.selection.min, current.selection.max, pasted)
+        draft = TextFieldValue(text, TextRange(current.selection.min + pasted.length))
     }
 
     fun setBackTranslation(enabled: Boolean) {
@@ -87,7 +145,8 @@ class PopupActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) handle(intent)
+        // Also when Android ended the app meanwhile: with nothing to show, the window would be invisible.
+        if (savedInstanceState == null || viewModel.isEmpty) handle(intent)
         setContent { SnipDoTheme { Sheet() } }
     }
 
@@ -99,19 +158,18 @@ class PopupActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && awaitingClipboard) readClipboard()
+        if (hasFocus && awaitingClipboard) openClipboard()
     }
 
     /** Android only lets an app read the clipboard once its window has focus. */
-    private fun readClipboard() {
+    private fun openClipboard() {
         awaitingClipboard = false
-        val clipboard = getSystemService(ClipboardManager::class.java)
-        start(clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this))
+        viewModel.openFromTile()
     }
 
     private fun handle(intent: Intent) {
         when (intent.action) {
-            ACTION_TRANSLATE_CLIPBOARD -> if (hasWindowFocus()) readClipboard() else awaitingClipboard = true
+            ACTION_TRANSLATE_CLIPBOARD -> if (hasWindowFocus()) openClipboard() else awaitingClipboard = true
             Intent.ACTION_PROCESS_TEXT -> start(intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT))
             Intent.ACTION_SEND ->
                 if (intent.type?.startsWith("image/") == true) openSharedImage(intent) else start(intent.getCharSequenceExtra(Intent.EXTRA_TEXT))
@@ -151,10 +209,9 @@ class PopupActivity : ComponentActivity() {
     private fun Sheet() {
         val state by viewModel.session.state.collectAsStateWithLifecycle()
         val settings by viewModel.settings.collectAsStateWithLifecycle()
-        if (state.status == RunStatus.IDLE) return
-        // The source text being corrected before it's translated again.
-        var editing by remember { mutableStateOf(false) }
-        var draft by remember { mutableStateOf(TextFieldValue()) }
+        val draft = viewModel.draft
+        val resultShown = state.status != RunStatus.IDLE
+        if (!resultShown && draft == null) return
         val actions = ResultActions(
             onStop = viewModel.session::stop,
             onRetry = viewModel.session::retry,
@@ -163,61 +220,66 @@ class PopupActivity : ComponentActivity() {
             backTranslationOn = settings.backTranslation,
             onToggleBack = viewModel::setBackTranslation,
             onShare = { shareText(this, it) },
+            onOpenLink = { openLink(this, it) },
         )
 
         BackHandler(onBack = ::finish)
         SheetFrame(
             onDismiss = ::finish,
             bottomBar = {
-                ResultActionBar(
-                    state = state,
-                    actions = actions,
-                    onOpenInApp = {
-                        val finished = state.status == RunStatus.DONE
-                        openApp {
-                            putExtra(MainActivity.EXTRA_INPUT, state.request?.text)
-                            if (finished) {
-                                putExtra(MainActivity.EXTRA_RESULT, state.text)
-                                putExtra(MainActivity.EXTRA_MODE, state.mode)
+                if (resultShown) {
+                    ResultActionBar(
+                        state = state,
+                        actions = actions,
+                        onOpenInApp = {
+                            val finished = state.status == RunStatus.DONE
+                            openApp {
+                                putExtra(MainActivity.EXTRA_INPUT, state.request?.text)
+                                if (finished) {
+                                    putExtra(MainActivity.EXTRA_RESULT, state.text)
+                                    putExtra(MainActivity.EXTRA_MODE, state.mode)
+                                }
                             }
-                        }
-                    },
-                )
+                        },
+                    )
+                }
             },
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    // Without the bar below, the content itself keeps clear of the navigation bar.
+                    .then(if (resultShown) Modifier else Modifier.navigationBarsPadding())
                     .verticalScroll(rememberScrollState())
                     .padding(start = 20.dp, end = 12.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val label = stringResource(R.string.label_original)
-                val source = state.request?.text.orEmpty()
-                if (editing) {
+                if (draft != null) {
                     SourceEditor(
                         label = label,
                         draft = draft,
-                        onDraftChange = { draft = it },
-                        onTranslate = {
-                            editing = false
-                            viewModel.translate(draft.text.trim())
-                        },
-                        onCancel = { editing = false },
+                        onDraftChange = viewModel::onDraftChange,
+                        onTranslate = { viewModel.translate(draft.text.trim()) },
+                        onCancel = { if (resultShown) viewModel.cancelEdit() else finish() },
+                        // Typing something to look up is mostly a word or a line.
+                        enterTranslates = !resultShown,
+                        onPaste = if (resultShown) null else viewModel::paste,
                     )
                 } else {
+                    val source = state.request?.text.orEmpty()
                     SourcePreview(label, source) {
-                        CaptionAction(AppIcons.Edit, stringResource(R.string.action_edit)) {
-                            draft = TextFieldValue(source, TextRange(source.length))
-                            editing = true
-                        }
+                        CaptionAction(AppIcons.Edit, stringResource(R.string.action_edit)) { viewModel.edit(source) }
+                        CaptionAction(AppIcons.Plus, stringResource(R.string.action_new_text), viewModel::typeNew)
                     }
                 }
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.padding(top = 4.dp, end = 8.dp),
-                )
-                ResultPane(state = state, actions = actions, showActions = false, modifier = Modifier.padding(end = 8.dp))
+                if (resultShown) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.padding(top = 4.dp, end = 8.dp),
+                    )
+                    ResultPane(state = state, actions = actions, showActions = false, modifier = Modifier.padding(end = 8.dp))
+                }
             }
         }
     }

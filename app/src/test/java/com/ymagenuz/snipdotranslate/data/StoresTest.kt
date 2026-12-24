@@ -132,6 +132,7 @@ class StoresTest {
 
         assertEquals(DEFAULT_API_PROVIDER, settings.apiProvider)
         assertFalse(settings.backTranslation)
+        assertEquals(0L, settings.lastTileClipMs)
         assertEquals(UI_LANGUAGE_ENGLISH, settings.uiLanguage)
         assertEquals("gpt-5.4-nano", settings.resolvedProvider().model)
     }
@@ -150,6 +151,7 @@ class StoresTest {
                 sourceLanguage = "ja",
                 targetLanguage = "en",
                 lastUpdateCheckMs = 1234L,
+                lastTileClipMs = 5678L,
             )
         }
 
@@ -163,6 +165,7 @@ class StoresTest {
         assertEquals("ja", saved.sourceLanguage)
         assertEquals("en", saved.targetLanguage)
         assertEquals(1234L, saved.lastUpdateCheckMs)
+        assertEquals(5678L, saved.lastTileClipMs)
     }
 
     @Test

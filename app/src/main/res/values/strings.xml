@@ -59,6 +59,7 @@
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_edit">Edit</string>
+    <string name="action_new_text">New text</string>
     <string name="action_select_again">Select again</string>
     <string name="action_back">Back</string>
     <string name="action_open_settings">Open Settings</string>

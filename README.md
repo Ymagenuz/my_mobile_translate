@@ -8,7 +8,7 @@ The Android counterpart of [SnipDo Translate](https://github.com/Ymagenuz/my_sni
 
 - **Select text in any app**, then choose **SnipDo Translate** from the selection menu. The result opens in a sheet over that app.
 - **Share** text or an image to the app.
-- **Translate clipboard** tile in Quick Settings.
+- **Translate clipboard** tile in Quick Settings: translates what you've just copied, or opens a box to type in when there's nothing new to translate. **New text** on the result brings the box back for the next word.
 - **Select on screen** tile, or the optional accessibility shortcut: pick words directly from whatever is on the screen.
 - **Camera** and **Photo** in the app, using the same pens as on-screen selection.
 - Or type in the app. Short terms are looked up in the dictionary automatically.
@@ -29,7 +29,9 @@ Pull down the shade and tap **Select on screen**. Android asks whether to share 
 
 The toolbar also has undo and redo, select all, clear, a reading-order or selection-order toggle, and the scan language (中, A, あ, 한). Drag it by the bar along its top or the gaps in its rows; it snaps to the nearest side, remembers its place and collapses to a pill. Two fingers pinch and pan the frozen image. Confirm with **Translate**, which shows how many words are selected, or **Copy**, or tap **Edit** to correct what the scan misread before anything is sent. After a translation, **Edit** in the result does the same and translates again. Once something is translated, swiping the result down, tapping outside it or Back returns to the live app; **Select again** goes back to your selection to change it. ✕ on the toolbar also returns to the app.
 
-Translations fade in as they stream, as on the desktop. Android's **Remove animations** setting turns this off.
+Translations fade in as they stream, as on the desktop, and a thin teal line sweeps to and fro until the translation is complete, so you can tell that more is coming however far you've scrolled. It runs along the bar under a result, and at the top of the app's page. With Android's **Remove animations** setting on, text appears at once and the line stands still.
+
+Links in a result are blue and underlined; tap one to open it in your browser or mail app. Only web and email links open, so a link to a file or another app never does anything.
 
 ### Setup
 
@@ -77,6 +79,7 @@ The text is translated through your API key with the translation model. The conv
 - Screenshots stay in memory and are never written to storage or history. The scan runs on the phone.
 - Nothing is sent until you confirm, and then only the words you selected. The area pen and **Read with AI** send only that image.
 - Interpretation only listens while a speaker's button is on. The phone's speech recognition service hears the audio, and may send it to its maker's servers, as Google's does; SnipDo itself sends only the recognised text, with the last few lines for context, to your API provider. With **Supports audio input** on, speakers whose language the phone can't hear are recorded by SnipDo instead, and each sentence goes to your API provider as audio. Recordings stay in memory until they're sent and aren't kept. Conversations aren't saved.
+- The **Translate clipboard** tile sends each text you copy once, when you tap it. Text its app marked as sensitive, as password managers do, is never sent unless you paste it yourself.
 - API keys are encrypted with a key held in the Android Keystore. Backups and device transfers are turned off.
 - ML Kit's own usage logging is disabled in the app: with its upload path removed, logged events are discarded on the phone.
 - Update checks ask GitHub for the latest release and reveal only the app version. **Update now** downloads the APK only from this project's GitHub release, checks it against the release's SHA-256 file and that it carries the same signature, then Android asks you to confirm installing it. The first time, Android also asks you to let SnipDo install apps.

@@ -54,6 +54,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.SnipDo.Popup">
             <intent-filter>
                 <action android:name="android.intent.action.PROCESS_TEXT" />

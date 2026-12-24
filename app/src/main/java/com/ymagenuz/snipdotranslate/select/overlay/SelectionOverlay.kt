@@ -86,6 +86,7 @@ import com.ymagenuz.snipdotranslate.ui.SheetFrame
 import com.ymagenuz.snipdotranslate.ui.SnipDoTheme
 import com.ymagenuz.snipdotranslate.ui.SourceEditor
 import com.ymagenuz.snipdotranslate.ui.SourcePreview
+import com.ymagenuz.snipdotranslate.ui.openLink
 import com.ymagenuz.snipdotranslate.ui.shareText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -493,6 +494,11 @@ class SelectionOverlay(
         close()
     }
 
+    /** Opens a link in a result. The overlay window makes way for it, or the browser would stay hidden underneath. */
+    private fun followLink(href: String) {
+        if (openLink(context, href) && inOverlayWindow) close()
+    }
+
     private fun openSettings() {
         context.startActivity(
             Intent(context, MainActivity::class.java)
@@ -646,6 +652,7 @@ class SelectionOverlay(
             backTranslationOn = current.backTranslation,
             onToggleBack = ::setBackTranslation,
             onShare = ::share,
+            onOpenLink = ::followLink,
         )
         val resultShown = !readingImage && showResult && state.status != RunStatus.IDLE
         val bar: (@Composable () -> Unit)? = if (resultShown) {

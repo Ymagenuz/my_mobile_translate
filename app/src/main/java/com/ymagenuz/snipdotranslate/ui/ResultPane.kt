@@ -2,6 +2,7 @@ package com.ymagenuz.snipdotranslate.ui
 
 import android.animation.ValueAnimator
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,16 +28,22 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,6 +52,7 @@ import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.rememberMarkdownState
 import com.ymagenuz.snipdotranslate.R
 import com.ymagenuz.snipdotranslate.core.CjkFriendlyFlavour
+import com.ymagenuz.snipdotranslate.core.RESULT_CLIP_LABEL
 import com.ymagenuz.snipdotranslate.core.SOURCE_LANGUAGES
 import com.ymagenuz.snipdotranslate.core.TARGET_DEFAULT
 import com.ymagenuz.snipdotranslate.core.TARGET_LANGUAGES
@@ -69,6 +77,7 @@ data class ResultActions(
     val backTranslationOn: Boolean,
     val onToggleBack: (Boolean) -> Unit,
     val onShare: (String) -> Unit,
+    val onOpenLink: (String) -> Unit,
 )
 
 /**
@@ -91,7 +100,7 @@ fun ResultPane(
         }
 
         if (state.text.isNotEmpty()) {
-            MarkdownText(state.text, running = state.status == RunStatus.RUNNING, textSize = 18)
+            MarkdownText(state.text, running = state.status == RunStatus.RUNNING, textSize = 18, onOpenLink = actions.onOpenLink)
         } else if (state.status == RunStatus.RUNNING) {
             val waiting = if (state.mode == TranslationMode.DICTIONARY) R.string.action_looking_up else R.string.action_translating
             PendingNote(stringResource(waiting), MaterialTheme.colorScheme.tertiary)
@@ -107,7 +116,7 @@ fun ResultPane(
             else -> Unit
         }
 
-        BackTranslationPanel(state.back, actions.onStopBack)
+        BackTranslationPanel(state.back, actions)
         if (showActions) InlineActions(state, actions)
     }
 }
@@ -172,7 +181,11 @@ fun ResultActionBar(
     val ready = state.text.isNotBlank() && state.status != RunStatus.RUNNING
     val (copied, copy) = rememberCopy(state.text)
     Column(modifier = modifier) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        // On the bar's edge, the line stays in view however far the text above is scrolled.
+        Box {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            RunningLine(state.status == RunStatus.RUNNING)
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -226,7 +239,7 @@ private fun rememberCopy(text: String): Pair<Boolean, () -> Unit> {
         }
     }
     return copied to {
-        copyToClipboard(context, "translation", text)
+        copyToClipboard(context, RESULT_CLIP_LABEL, text)
         copied = true
     }
 }
@@ -257,7 +270,7 @@ private class StreamedFlag {
  * A finished result shown later, such as after rotating, appears at once. [textSize] is the body text's size in sp.
  */
 @Composable
-private fun MarkdownText(text: String, running: Boolean, textSize: Int) {
+private fun MarkdownText(text: String, running: Boolean, textSize: Int, onOpenLink: (String) -> Unit) {
     val type = MaterialTheme.typography
     val streamed = remember { StreamedFlag() }
     if (running) streamed.value = true
@@ -267,8 +280,15 @@ private fun MarkdownText(text: String, running: Boolean, textSize: Int) {
     // Chinese punctuation, as in **注意：**请勿关闭, which GitHub's own rules leave as asterisks.
     val markdown = rememberMarkdownState(text, retainState = true, flavour = CjkFriendlyFlavour)
     val components = rememberRevealComponents()
+    // One for as long as the text shows: a new one would draw all of it again with each chunk.
+    val follow by rememberUpdatedState(onOpenLink)
+    val links = remember {
+        object : UriHandler {
+            override fun openUri(uri: String) = follow(uri)
+        }
+    }
     val body: @Composable () -> Unit = {
-        CompositionLocalProvider(LocalTextReveal provides reveal) {
+        CompositionLocalProvider(LocalTextReveal provides reveal, LocalUriHandler provides links) {
             // The renderer takes its body text from the theme, so the size is set there.
             MaterialTheme(
                 typography = type.copy(
@@ -285,6 +305,10 @@ private fun MarkdownText(text: String, running: Boolean, textSize: Int) {
                         h4 = type.titleSmall,
                         h5 = type.bodyLarge,
                         h6 = type.bodyLarge,
+                        // Blue and underlined, as on the desktop; the renderer's own are bold, in the text's colour.
+                        textLink = TextLinkStyles(
+                            SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline),
+                        ),
                     ),
                     components = components,
                 )
@@ -318,7 +342,7 @@ private fun ErrorNote(error: RunError?, actions: ResultActions) {
 }
 
 @Composable
-private fun BackTranslationPanel(back: BackTranslationState, onStop: () -> Unit) {
+private fun BackTranslationPanel(back: BackTranslationState, actions: ResultActions) {
     if (back.status == BackStatus.HIDDEN) return
 
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(vertical = 4.dp))
@@ -329,11 +353,11 @@ private fun BackTranslationPanel(back: BackTranslationState, onStop: () -> Unit)
             Modifier.weight(1f),
         )
         if (back.status == BackStatus.RUNNING) {
-            PillButton(stringResource(R.string.action_stop), onStop, icon = AppIcons.Stop)
+            PillButton(stringResource(R.string.action_stop), actions.onStopBack, icon = AppIcons.Stop)
         }
     }
     if (back.text.isNotEmpty()) {
-        MarkdownText(back.text, running = back.status == BackStatus.RUNNING, textSize = 15)
+        MarkdownText(back.text, running = back.status == BackStatus.RUNNING, textSize = 15, onOpenLink = actions.onOpenLink)
     } else if (back.status == BackStatus.RUNNING) {
         PendingNote(stringResource(R.string.back_running), MaterialTheme.colorScheme.primary)
     }
