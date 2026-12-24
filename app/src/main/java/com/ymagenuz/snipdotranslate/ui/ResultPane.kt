@@ -62,7 +62,9 @@ import com.ymagenuz.snipdotranslate.domain.BackTranslationState
 import com.ymagenuz.snipdotranslate.domain.RunError
 import com.ymagenuz.snipdotranslate.domain.RunStatus
 import com.ymagenuz.snipdotranslate.domain.TranslationState
+import com.ymagenuz.snipdotranslate.ui.reveal.LocalRevealOrder
 import com.ymagenuz.snipdotranslate.ui.reveal.LocalTextReveal
+import com.ymagenuz.snipdotranslate.ui.reveal.RevealOrder
 import com.ymagenuz.snipdotranslate.ui.reveal.rememberRevealComponents
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -280,6 +282,7 @@ private fun MarkdownText(text: String, running: Boolean, textSize: Int, onOpenLi
     // Chinese punctuation, as in **注意：**请勿关闭, which GitHub's own rules leave as asterisks.
     val markdown = rememberMarkdownState(text, retainState = true, flavour = CjkFriendlyFlavour)
     val components = rememberRevealComponents()
+    val order = remember { RevealOrder() }
     // One for as long as the text shows: a new one would draw all of it again with each chunk.
     val follow by rememberUpdatedState(onOpenLink)
     val links = remember {
@@ -288,7 +291,11 @@ private fun MarkdownText(text: String, running: Boolean, textSize: Int, onOpenLi
         }
     }
     val body: @Composable () -> Unit = {
-        CompositionLocalProvider(LocalTextReveal provides reveal, LocalUriHandler provides links) {
+        CompositionLocalProvider(
+            LocalTextReveal provides reveal,
+            LocalRevealOrder provides order,
+            LocalUriHandler provides links,
+        ) {
             // The renderer takes its body text from the theme, so the size is set there.
             MaterialTheme(
                 typography = type.copy(

@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -51,6 +52,9 @@ import org.intellij.markdown.ast.findChildOfType
 /** Whether text that arrives now is being streamed in, and so fades in. */
 val LocalTextReveal = compositionLocalOf { false }
 
+/** Shared by all blocks of one text, so that each fades in after the one above it. */
+val LocalRevealOrder = staticCompositionLocalOf { RevealOrder() }
+
 /**
  * The renderer's own components, except that streamed text fades in as on the desktop:
  * a new paragraph or heading fades in as a whole and its characters follow one after
@@ -70,11 +74,13 @@ fun rememberRevealComponents(): MarkdownComponents = remember {
         setextHeading2 = { RevealingHeading(it, it.typography.h2, MarkdownTokenTypes.SETEXT_CONTENT) },
         unorderedList = {
             val live = LocalTextReveal.current
-            MarkdownBulletList(it.content, it.node, style = it.typography.bullet, depth = it.listDepth, markerModifier = { Modifier.fadeInOnEnter(live) })
+            val order = LocalRevealOrder.current
+            MarkdownBulletList(it.content, it.node, style = it.typography.bullet, depth = it.listDepth, markerModifier = { Modifier.fadeInOnEnter(live, order) })
         },
         orderedList = {
             val live = LocalTextReveal.current
-            MarkdownOrderedList(it.content, it.node, style = it.typography.ordered, depth = it.listDepth, markerModifier = { Modifier.fadeInOnEnter(live) })
+            val order = LocalRevealOrder.current
+            MarkdownOrderedList(it.content, it.node, style = it.typography.ordered, depth = it.listDepth, markerModifier = { Modifier.fadeInOnEnter(live, order) })
         },
         blockQuote = { FadeInBox { MarkdownBlockQuote(it.content, it.node, style = it.typography.quote) } },
         codeFence = { FadeInBox { MarkdownCodeFence(it.content, it.node, style = it.typography.code) } },
@@ -104,7 +110,8 @@ private fun RevealingText(
         pop()
     }
 
-    val timeline = remember { RevealTimeline() }
+    val order = LocalRevealOrder.current
+    val timeline = remember(order) { RevealTimeline(order) }
     timeline.note(styled.length, System.nanoTime(), LocalTextReveal.current)
     var frame by remember { mutableLongStateOf(System.nanoTime()) }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -120,6 +127,9 @@ private fun RevealingText(
         content = styled,
         node = model.node,
         modifier = modifier
+            // The renderer glides its text to a new size. From a first line shorter than the page, it would widen
+            // bit by bit and cut off the ends of the lines meanwhile; at full width, only the height glides.
+            .fillMaxWidth()
             .graphicsLayer {
                 val now = frame
                 alpha = timeline.blockAlpha(now)
@@ -147,31 +157,37 @@ private fun RevealingText(
 
 @Composable
 private fun FadeInBox(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxWidth().fadeInOnEnter(LocalTextReveal.current)) { content() }
+    Box(Modifier.fillMaxWidth().fadeInOnEnter(LocalTextReveal.current, LocalRevealOrder.current)) { content() }
 }
 
 /**
  * Fades in over [REVEAL_BLOCK_MS] when it first appears, if text is streaming in ([live])
- * at that moment. A later change of [live] doesn't replay it.
+ * at that moment, and once it's its turn in the [order]. Call it while composing, before the
+ * text it belongs to is, so that the two start together. A later change of [live] doesn't replay it.
  */
-fun Modifier.fadeInOnEnter(live: Boolean): Modifier = this then FadeInOnEnterElement(live)
+fun Modifier.fadeInOnEnter(live: Boolean, order: RevealOrder): Modifier =
+    this then FadeInOnEnterElement(live, order.start(System.nanoTime()))
 
-private data class FadeInOnEnterElement(val live: Boolean) : ModifierNodeElement<FadeInOnEnterNode>() {
-    override fun create() = FadeInOnEnterNode(live)
+private class FadeInOnEnterElement(private val live: Boolean, private val start: Long) : ModifierNodeElement<FadeInOnEnterNode>() {
+    override fun create() = FadeInOnEnterNode(live, start)
 
     override fun update(node: FadeInOnEnterNode) {
         node.live = live
     }
+
+    // Only the start it first appeared with counts, so a later one is no change.
+    override fun equals(other: Any?) = other is FadeInOnEnterElement && other.live == live
+
+    override fun hashCode() = live.hashCode()
 }
 
-private class FadeInOnEnterNode(var live: Boolean) : Modifier.Node(), DrawModifierNode {
+private class FadeInOnEnterNode(var live: Boolean, private val start: Long) : Modifier.Node(), DrawModifierNode {
     private var alpha = 1f
     private val paint = Paint()
 
     override fun onAttach() {
         if (!live) return
-        val start = System.nanoTime()
-        alpha = 0f
+        alpha = blockFadeProgress(start, System.nanoTime())
         coroutineScope.launch {
             while (alpha < 1f) {
                 alpha = blockFadeProgress(start, withFrameNanos { it })

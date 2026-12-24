@@ -1,5 +1,6 @@
 package com.ymagenuz.snipdotranslate.ui.reveal
 
+import kotlin.math.max
 import kotlin.math.min
 
 // The desktop app's timings: a new paragraph fades in as a whole, and its characters
@@ -17,10 +18,27 @@ private const val CHARACTER_NANOS = REVEAL_CHARACTER_MS * NANOS_PER_MS
 private const val NOT_FADING = Long.MIN_VALUE
 
 /**
+ * Keeps all blocks of one text fading in in reading order: what arrives waits until everything
+ * before it, in its own block or in one above, has started to show.
+ */
+class RevealOrder {
+    private var free = Long.MIN_VALUE
+
+    /** When something that arrives [now] may start to show. */
+    fun start(now: Long): Long = max(now, free)
+
+    /** Makes what arrives next wait until [time]. */
+    fun holdUntil(time: Long) {
+        free = max(free, time)
+    }
+}
+
+/**
  * When each character of a growing text arrived, so that it can fade in, as the desktop
  * app's TextReveal does. Times are in nanoseconds on one clock, such as System.nanoTime.
+ * Blocks of the same text share one [order].
  */
-class RevealTimeline {
+class RevealTimeline(private val order: RevealOrder = RevealOrder()) {
     private class Arrival(val first: Int, var end: Int, val at: Long, val step: Long)
 
     private val arrivals = ArrayList<Arrival>()
@@ -38,10 +56,14 @@ class RevealTimeline {
             return
         }
         if (!animate) return
-        if (first == 0) blockStart = now
+        // Starting at once could show this text ahead of the text before it.
+        val begin = order.start(now)
+        if (first == 0) blockStart = begin
         val count = newLength - first
-        val step = min(REVEAL_STAGGER_MS * NANOS_PER_MS, REVEAL_SPREAD_MS * NANOS_PER_MS / count)
-        arrivals += Arrival(first, newLength, now, step)
+        val timeLeft = max(0L, now + REVEAL_SPREAD_MS * NANOS_PER_MS - begin)
+        val step = min(REVEAL_STAGGER_MS * NANOS_PER_MS, timeLeft / count)
+        arrivals += Arrival(first, newLength, begin, step)
+        order.holdUntil(begin + count * step)
     }
 
     /** How opaque the whole block is; a new block fades in along with its first characters. */

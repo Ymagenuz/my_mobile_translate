@@ -63,6 +63,48 @@ class RevealTimelineTest {
     }
 
     @Test
+    fun textArrivingWhileTheTextBeforeItStillFadesStaysBehindIt() {
+        val timeline = RevealTimeline()
+        timeline.note(36, now = 0, animate = true)
+        timeline.note(40, now = 120 * MS, animate = true)
+        timeline.note(90, now = 150 * MS, animate = true)
+        for (ms in 150L..1_000L step 10) {
+            val veils = veils(timeline, ms * MS)
+            val hidden = (0 until 90).map { veils[it] ?: 0f }
+            assertEquals("out of order at $ms ms", hidden.sorted(), hidden)
+        }
+        // Waiting for its turn doesn't add up: the last still starts within the spread.
+        assertFalse(timeline.hasVeils((150 + REVEAL_SPREAD_MS + REVEAL_CHARACTER_MS) * MS))
+    }
+
+    @Test
+    fun aNewBlockWaitsForTheBlockAboveIt() {
+        val order = RevealOrder()
+        val above = RevealTimeline(order)
+        val below = RevealTimeline(order)
+        above.note(20, now = 0, animate = true)
+        below.note(5, now = 50 * MS, animate = true)
+
+        // The last character above starts 190 ms in, and the block below 10 ms later.
+        assertEquals(1f, veils(above, 190 * MS).getValue(19), 0f)
+        assertEquals(0f, below.blockAlpha(200 * MS), 0f)
+        assertTrue(below.isActive(200 * MS))
+        assertTrue(below.blockAlpha(210 * MS) > 0f)
+        assertEquals(1f, below.blockAlpha(560 * MS), 0f)
+    }
+
+    @Test
+    fun nothingWaitsOnceTheTextAboveHasStarted() {
+        val order = RevealOrder()
+        RevealTimeline(order).note(5, now = 0, animate = true)
+        assertEquals(50 * MS, order.start(10 * MS))
+        assertEquals(400 * MS, order.start(400 * MS))
+        // Text that isn't streamed shows at once and holds nothing up.
+        RevealTimeline(order).note(500, now = 400 * MS, animate = false)
+        assertEquals(400 * MS, order.start(400 * MS))
+    }
+
+    @Test
     fun aNewBlockFadesInWithItsFirstCharacters() {
         val timeline = RevealTimeline()
         timeline.note(4, now = 0, animate = true)
