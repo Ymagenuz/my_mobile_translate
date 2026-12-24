@@ -2,6 +2,14 @@
 
 **English** | [简体中文](CHANGELOG.zh-CN.md)
 
+## 0.6.0 — 2026-12-24
+
+- You can type into the **Translate clipboard** tile. It still translates what you've just copied straight away; when there's nothing new, it opens a box with the keyboard up. The keyboard's Go key translates, and a button pastes. Each text you copy is sent once, so opening the tile to type doesn't send an old one again. A translation copied with SnipDo's **Copy**, and text its app marked as sensitive, such as a password, aren't sent unless you paste them.
+- **New text** in the sheet over another app brings back an empty box for the next word, and stops a translation that's still running.
+- A thin teal line sweeps to and fro until a translation is complete, so you can tell that more is coming however far you've scrolled. It runs along the bar under a result, and at the top of the main page. With Android's **Remove animations** on, it stands still.
+- Links in a result are blue and underlined, and tapping one opens it in your browser or mail app. Only web and email links open. With the accessibility service, tapping a link on a selected screen did nothing before; now it opens and the selection closes.
+- Translations fade in strictly in reading order. When text arrived quickly, later words could show before earlier ones, and the ends of the first lines could be cut off for a moment.
+
 ## 0.5.1 — 2026-11-23
 
 - Bold right next to Chinese punctuation, as in `**注意：**请勿关闭` or `这是**“引号”**文字`, now shows as bold in a result, its back-translation and History, where the asterisks showed before. The same goes for italic and strikethrough, and for Japanese and Korean.
