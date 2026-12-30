@@ -2,6 +2,14 @@
 
 **English** | [简体中文](CHANGELOG.zh-CN.md)
 
+## 0.7.0 — 2026-12-30
+
+- Words you select on a screenshot or photo are translated with the page as context, so the model can tell what "tender" means at a harbour. **This sends more than before:** the whole screenshot or photo goes to your translation service along with the words, though only the words are translated. It's on to begin with, and applies if your service has **Supports image input** on. To send only the words, turn off **Settings → Translation → Use the page as context**.
+- With OpenRouter, **Settings → Translation service** shows a model's release date, abilities and estimated cost, and lets you choose which providers serve it: the recommended ones, your own list tried in order, or automatic. You can sort providers by price or speed, and use only those that don't keep your text. The model you already use stays on **Automatic** until you change it.
+- Choosing another OpenRouter model sets **Supports image input** and **Turn off thinking** to suit it.
+- Leaving **Translation service** with unsaved changes asks whether to save or discard them.
+- The main page no longer lists your latest translations, where anyone who saw the app open could read them. They're still in **History**, from the button at the top.
+
 ## 0.6.0 — 2026-12-24
 
 - You can type into the **Translate clipboard** tile. It still translates what you've just copied straight away; when there's nothing new, it opens a box with the keyboard up. The keyboard's Go key translates, and a button pastes. Each text you copy is sent once, so opening the tile to type doesn't send an old one again. A translation copied with SnipDo's **Copy**, and text its app marked as sensitive, such as a password, aren't sent unless you paste them.
