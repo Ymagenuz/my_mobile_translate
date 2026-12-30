@@ -178,8 +178,6 @@
     <string name="action_share">分享</string>
     <string name="action_add">添加</string>
     <string name="action_swap_languages">交换语言</string>
-    <string name="home_recent">最近</string>
-    <string name="home_see_all">查看全部</string>
     <string name="setup_title">完成设置 · %1$d/%2$d</string>
     <string name="setup_hide">隐藏设置步骤</string>
     <string name="setup_service_done">翻译服务已连接</string>

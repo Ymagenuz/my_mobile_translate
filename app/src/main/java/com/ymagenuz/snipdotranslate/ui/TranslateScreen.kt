@@ -3,7 +3,6 @@ package com.ymagenuz.snipdotranslate.ui
 import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,11 +36,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -53,7 +50,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ymagenuz.snipdotranslate.R
-import com.ymagenuz.snipdotranslate.core.HistoryEntry
 import com.ymagenuz.snipdotranslate.core.LanguageOption
 import com.ymagenuz.snipdotranslate.core.SOURCE_AUTO
 import com.ymagenuz.snipdotranslate.core.SOURCE_LANGUAGES
@@ -63,9 +59,6 @@ import com.ymagenuz.snipdotranslate.core.TranslationMode
 import com.ymagenuz.snipdotranslate.data.AppSettings
 import com.ymagenuz.snipdotranslate.domain.RunStatus
 import com.ymagenuz.snipdotranslate.entry.SelectOnScreenTileService
-import kotlinx.coroutines.launch
-
-private const val RECENT_ITEMS = 3
 
 @Composable
 fun TranslateScreen(
@@ -80,16 +73,13 @@ fun TranslateScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val history by viewModel.history.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val scroll = rememberScrollState()
-    val scope = rememberCoroutineScope()
 
     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(scroll)
+                .verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -123,17 +113,6 @@ fun TranslateScreen(
             }
 
             SetupCard(viewModel, settings, onApiSettings, onSelectionSettings)
-
-            if (history.isNotEmpty()) {
-                Recent(
-                    entries = history.take(RECENT_ITEMS),
-                    onOpen = { entry ->
-                        viewModel.openHistoryEntry(entry)
-                        scope.launch { scroll.animateScrollTo(0) }
-                    },
-                    onSeeAll = onHistory,
-                )
-            }
         }
         // At the top of the page, in view however far the result is scrolled.
         RunningLine(state.status == RunStatus.RUNNING)
@@ -461,44 +440,4 @@ private fun SetupButton(text: String, onClick: () -> Unit) {
         container = MaterialTheme.colorScheme.primaryContainer,
         content = MaterialTheme.colorScheme.onPrimaryContainer,
     )
-}
-
-/** The latest translations, one tap from being shown again. */
-@Composable
-private fun Recent(entries: List<HistoryEntry>, onOpen: (HistoryEntry) -> Unit, onSeeAll: () -> Unit) {
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.home_recent),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.weight(1f).padding(start = 4.dp),
-            )
-            TextButton(onClick = onSeeAll) { Text(stringResource(R.string.home_see_all)) }
-        }
-        AppCard(modifier = Modifier.clip(MaterialTheme.shapes.large)) {
-            entries.forEachIndexed { index, entry ->
-                if (index > 0) {
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpen(entry) }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                ) {
-                    Text(entry.source, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        plainPreview(entry.result),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.tertiary,
-                    )
-                }
-            }
-        }
-    }
 }
