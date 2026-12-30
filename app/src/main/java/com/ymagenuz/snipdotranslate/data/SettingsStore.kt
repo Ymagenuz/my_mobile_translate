@@ -40,6 +40,8 @@ data class AppSettings(
     val apiProvider: String = DEFAULT_API_PROVIDER,
     val apiConfigs: Map<String, ApiProviderConfig> = emptyMap(),
     val backTranslation: Boolean = false,
+    // Whether words selected on a screenshot or photo are sent with it, to be translated in context.
+    val pageContext: Boolean = true,
     val uiLanguage: String = UI_LANGUAGE_ENGLISH,
     val sourceLanguage: String = SOURCE_AUTO,
     val targetLanguage: String = TARGET_DEFAULT,
@@ -64,6 +66,9 @@ data class AppSettings(
 
     fun resolvedProvider(providerId: String = apiProvider): ApiProviderSpec =
         apiProvider(providerId, configFor(providerId))
+
+    /** Whether translating selected words sends the picture they're on too. */
+    val sendsPage: Boolean get() = pageContext && resolvedProvider().supportsVision
 }
 
 @Serializable
@@ -96,6 +101,7 @@ class SettingsStore(
             ?: DEFAULT_API_PROVIDER,
         apiConfigs = decodeConfigs(preferences[API_CONFIGS]),
         backTranslation = preferences[BACK_TRANSLATION] ?: false,
+        pageContext = preferences[PAGE_CONTEXT] ?: true,
         uiLanguage = preferences[UI_LANGUAGE]?.takeIf { it in UI_LANGUAGES } ?: UI_LANGUAGE_ENGLISH,
         sourceLanguage = preferences[SOURCE_LANGUAGE]
             ?.takeIf { code -> SOURCE_LANGUAGES.any { it.code == code } }
@@ -152,6 +158,7 @@ class SettingsStore(
             },
         )
         preferences[BACK_TRANSLATION] = settings.backTranslation
+        preferences[PAGE_CONTEXT] = settings.pageContext
         preferences[UI_LANGUAGE] = settings.uiLanguage
         preferences[SOURCE_LANGUAGE] = settings.sourceLanguage
         preferences[TARGET_LANGUAGE] = settings.targetLanguage
@@ -179,6 +186,7 @@ class SettingsStore(
         val API_PROVIDER = stringPreferencesKey("api_provider")
         val API_CONFIGS = stringPreferencesKey("api_configs")
         val BACK_TRANSLATION = booleanPreferencesKey("back_translation")
+        val PAGE_CONTEXT = booleanPreferencesKey("page_context")
         val UI_LANGUAGE = stringPreferencesKey("ui_language")
         val SOURCE_LANGUAGE = stringPreferencesKey("source_language")
         val TARGET_LANGUAGE = stringPreferencesKey("target_language")

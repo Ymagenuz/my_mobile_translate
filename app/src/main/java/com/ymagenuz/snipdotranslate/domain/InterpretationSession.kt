@@ -637,7 +637,7 @@ class InterpretationSession(
         val prompt = buildInterpretationPrompt(utterance.text, utterance.language, target, context)
         val received = StringBuilder()
         try {
-            streamer.stream(access.provider, access.apiKey, prompt).collect { chunk ->
+            streamer.stream(access.provider, access.apiKey, prompt, null).collect { chunk ->
                 received.append(chunk)
                 val shown = received.toString().trimStart()
                 updateRendition(utterance.id, target) { it.copy(text = shown) }

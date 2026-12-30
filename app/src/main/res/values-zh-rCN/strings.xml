@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="selection_service_label">SnipDo 屏幕选词</string>
-    <string name="selection_service_description">让你在屏幕上任意位置选词并翻译，无需 Android 每次询问。只有在点按“屏幕选词”磁贴、本功能的快捷方式或其“截取”按钮时才会截屏；接着选词时，它会留意应用滚动了多远，以便继续标出已选的文字；它无法读取其他应用的内容，截图只保存在手机内存中。</string>
+    <string name="selection_service_description">让你在屏幕上任意位置选词并翻译，无需 Android 每次询问。只有在点按“屏幕选词”磁贴、本功能的快捷方式或其“截取”按钮时才会截屏；接着选词时，它会留意应用滚动了多远，以便继续标出已选的文字；它无法读取其他应用的内容，截图绝不会存储下来。翻译截图上的文字时，截图也会发送给你的翻译服务作为上下文，可以在应用的设置中关闭。</string>
     <string name="tile_select_on_screen">屏幕选词</string>
     <string name="tile_translate_clipboard">翻译剪贴板</string>
     <string name="action_open_in_app">在应用中打开</string>
@@ -94,6 +94,7 @@
     <string name="settings_selection">屏幕选词</string>
     <string name="settings_selection_how">把“屏幕选词”磁贴添加到快捷设置，然后在任意界面点按它。每次 Android 都会询问是否与 SnipDo 共享屏幕，点按“开始”或“共享屏幕”即可。也可以先截图，再分享给 SnipDo。</string>
     <string name="settings_selection_privacy">SnipDo 只截取一张图，随即停止截屏。截图只保存在手机内存中。在你确认之前不会发送任何内容，确认后也只发送你选中的文字。</string>
+    <string name="settings_selection_privacy_page">SnipDo 只截取一张图，随即停止截屏。截图只保存在内存中，绝不会存储下来。在你确认之前不会发送任何内容；确认后，你选中的文字会连同截图一起发送给你的翻译服务，以便结合上下文翻译。如果只想发送文字，请在设置中关闭“结合页面上下文”。</string>
     <string name="settings_selection_accessibility">无障碍服务（可选）</string>
     <string name="settings_selection_accessibility_on">已开启。点按磁贴会直接截屏，不再询问。如果还在无障碍设置中开启了“SnipDo 屏幕选词”的快捷方式，可以在任何界面用它的悬浮按钮或手势开始选词。</string>
     <string name="settings_selection_accessibility_off">未开启。在无障碍设置中开启“SnipDo 屏幕选词”后，点按磁贴会直接截屏，不再询问。还可以在同一页面开启它的快捷方式：用悬浮按钮或手势在任何界面开始选词。服务未开启时，磁贴会照上面的方式询问。</string>
@@ -108,6 +109,9 @@
     <string name="settings_tile_not_added">未添加“%1$s”。如需自己添加，请打开快捷设置，点按铅笔（编辑）按钮，然后把它拖到磁贴中。</string>
     <string name="settings_translation">翻译</string>
     <string name="settings_back_translation">译文完成后自动回译</string>
+    <string name="settings_page_context">结合页面上下文</string>
+    <string name="settings_page_context_hint">把整张截图或照片连同选中的文字一起发送，让模型了解这些文字的语境</string>
+    <string name="settings_page_context_unsupported">%1$s 未开启图片输入，因此只发送文字</string>
     <string name="settings_api_hint">所有接口均使用 OpenAI Chat Completions 兼容格式；API Key 按接口分别加密保存在这台手机上。</string>
     <string name="settings_provider">接口</string>
     <string name="settings_base_url">服务地址</string>
@@ -117,7 +121,7 @@
     <string name="settings_fetching">获取中…</string>
     <string name="settings_search_models">搜索模型</string>
     <string name="settings_audio">支持音频输入（同声传译）</string>
-    <string name="settings_vision">支持图片 OCR</string>
+    <string name="settings_vision">支持图片输入（OCR 与页面上下文）</string>
     <string name="settings_disable_thinking">关闭思考</string>
     <string name="settings_saved">已保存</string>
     <string name="settings_invalid_config">%1$s：请填写有效的 HTTPS 服务地址和模型 ID。服务地址不能包含密钥、查询参数或片段。</string>
@@ -208,6 +212,7 @@
     <string name="settings_accessibility_off">无障碍服务 · 未开启</string>
     <string name="settings_selection_how_title">使用方法</string>
     <string name="settings_selection_privacy_short">每次点按只截一张图，且只保存在手机内存中。只会发送你选中的文字。</string>
+    <string name="settings_selection_privacy_short_page">每次点按只截一张图，只保存在内存中，不会存储下来。翻译时，截图会连同你选中的文字一起发送。</string>
     <string name="settings_app">应用</string>
     <string name="settings_update_available">设置，有新版本</string>
     <string name="history_search">搜索历史</string>

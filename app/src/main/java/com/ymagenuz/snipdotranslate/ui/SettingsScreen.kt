@@ -111,6 +111,18 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit, onApi: () -> Un
                     subtitle = stringResource(R.string.settings_back_translation),
                     trailing = { Switch(checked = settings.backTranslation, onCheckedChange = viewModel::setBackTranslation) },
                 )
+                RowDivider()
+                val provider = settings.resolvedProvider()
+                SettingRow(
+                    icon = AppIcons.Image,
+                    title = stringResource(R.string.settings_page_context),
+                    subtitle = if (provider.supportsVision) {
+                        stringResource(R.string.settings_page_context_hint)
+                    } else {
+                        stringResource(R.string.settings_page_context_unsupported, provider.shortName)
+                    },
+                    trailing = { Switch(checked = settings.pageContext, onCheckedChange = viewModel::setPageContext) },
+                )
             }
 
             SectionLabel(stringResource(R.string.settings_app))
@@ -229,7 +241,12 @@ private fun SelectionCard(viewModel: MainViewModel, settings: AppSettings, onSel
             trailing = { Chevron() },
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        FinePrint(stringResource(R.string.settings_selection_privacy_short), Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+        FinePrint(
+            stringResource(
+                if (settings.sendsPage) R.string.settings_selection_privacy_short_page else R.string.settings_selection_privacy_short,
+            ),
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        )
     }
 }
 
@@ -607,7 +624,8 @@ fun ApiSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
 
 /** How a selection is started, what is captured, and the optional service that skips Android's question. */
 @Composable
-fun SelectionSettingsScreen(onBack: () -> Unit) {
+fun SelectionSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
         ScreenTopBar(stringResource(R.string.settings_selection), onBack, stringResource(R.string.action_back))
         Column(
@@ -621,7 +639,11 @@ fun SelectionSettingsScreen(onBack: () -> Unit) {
             AppCard {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
                     Text(stringResource(R.string.settings_selection_how), style = MaterialTheme.typography.bodyMedium)
-                    FinePrint(stringResource(R.string.settings_selection_privacy))
+                    FinePrint(
+                        stringResource(
+                            if (settings.sendsPage) R.string.settings_selection_privacy_page else R.string.settings_selection_privacy,
+                        ),
+                    )
                 }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

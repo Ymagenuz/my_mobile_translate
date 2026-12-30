@@ -132,6 +132,8 @@ class StoresTest {
 
         assertEquals(DEFAULT_API_PROVIDER, settings.apiProvider)
         assertFalse(settings.backTranslation)
+        assertTrue(settings.pageContext)
+        assertTrue(settings.sendsPage)
         assertEquals(0L, settings.lastTileClipMs)
         assertEquals(UI_LANGUAGE_ENGLISH, settings.uiLanguage)
         assertEquals("gpt-5.4-nano", settings.resolvedProvider().model)
@@ -147,6 +149,7 @@ class StoresTest {
                 apiProvider = DEEPSEEK_API_PROVIDER,
                 apiConfigs = mapOf(DEEPSEEK_API_PROVIDER to custom),
                 backTranslation = true,
+                pageContext = false,
                 uiLanguage = UI_LANGUAGE_CHINESE,
                 sourceLanguage = "ja",
                 targetLanguage = "en",
@@ -161,6 +164,8 @@ class StoresTest {
         assertTrue(saved.resolvedProvider().supportsVision)
         assertEquals("gpt-5.4-nano", saved.resolvedProvider(DEFAULT_API_PROVIDER).model)
         assertTrue(saved.backTranslation)
+        assertFalse(saved.pageContext)
+        assertFalse(saved.sendsPage)
         assertEquals(UI_LANGUAGE_CHINESE, saved.uiLanguage)
         assertEquals("ja", saved.sourceLanguage)
         assertEquals("en", saved.targetLanguage)

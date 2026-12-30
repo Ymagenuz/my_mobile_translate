@@ -121,7 +121,7 @@ class InterpretationSessionTest {
             scope = scope,
             input = input,
             output = output,
-            streamer = ChatStreamer { _, _, prompt ->
+            streamer = ChatStreamer { _, _, prompt, _ ->
                 val call = Call(prompt)
                 calls += call
                 call.channel.consumeAsFlow()

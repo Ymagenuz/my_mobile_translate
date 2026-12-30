@@ -63,6 +63,7 @@ import com.ymagenuz.snipdotranslate.domain.RunStatus
 import com.ymagenuz.snipdotranslate.domain.TranslationRequest
 import com.ymagenuz.snipdotranslate.ocr.OnDeviceScanner
 import com.ymagenuz.snipdotranslate.ocr.ScanScript
+import com.ymagenuz.snipdotranslate.ocr.SelectedPage
 import com.ymagenuz.snipdotranslate.ocr.VisionResult
 import com.ymagenuz.snipdotranslate.ocr.readImageWithVision
 import com.ymagenuz.snipdotranslate.select.core.AreaRect
@@ -164,6 +165,7 @@ class SelectionOverlay(
     private val toolbar = ToolbarState()
     private val canvas = SelectionCanvasView(context, image)
     private val session = app.newSession(scope)
+    private val page = SelectedPage(app, image, barInsets)
     private val settings = app.settingsStore.settings.stateIn(scope, SharingStarted.Eagerly, AppSettings())
 
     private var model: SelectionModel? = null
@@ -386,7 +388,7 @@ class SelectionOverlay(
         sheetVisible = true
         editing = false
         showResult = true
-        session.translate(TranslationRequest(text, false, current.sourceLanguage, current.targetLanguage))
+        session.translate(TranslationRequest(text, false, current.sourceLanguage, current.targetLanguage, page))
     }
 
     /** Opens the selected words for correcting before anything is sent. */
@@ -448,7 +450,7 @@ class SelectionOverlay(
         close()
     }
 
-    /** Sends only the drawn rectangle to the vision model, for what the scan can't read. */
+    /** Has the vision model read only the drawn rectangle, for what the scan can't read. */
     private fun readArea(area: AreaRect) {
         val left = (area.left.toInt() - AREA_PADDING_PX).coerceAtLeast(0)
         val top = (area.top.toInt() - AREA_PADDING_PX).coerceAtLeast(0)

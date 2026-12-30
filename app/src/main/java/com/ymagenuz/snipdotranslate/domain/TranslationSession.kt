@@ -1,5 +1,6 @@
 package com.ymagenuz.snipdotranslate.domain
 
+import com.ymagenuz.snipdotranslate.api.ApiException
 import com.ymagenuz.snipdotranslate.core.ApiProviderSpec
 import com.ymagenuz.snipdotranslate.core.BuiltPrompt
 import com.ymagenuz.snipdotranslate.core.LatexStreamRestorer
@@ -24,6 +25,9 @@ import kotlinx.coroutines.launch
 
 private const val LIVE_RENDER_INTERVAL_MS = 120L
 
+// How services answer a picture their model can't take, or one that's too large.
+private val PICTURE_REFUSED = setOf(400, 404, 413, 415, 422)
+
 enum class RunStatus { IDLE, RUNNING, DONE, STOPPED, FAILED }
 
 enum class BackStatus { HIDDEN, SAME_LANGUAGE, NO_KEY, RUNNING, DONE, STOPPED, FAILED }
@@ -43,11 +47,18 @@ data class BackTranslationState(
     val error: String? = null,
 )
 
+/** The page a text was taken from, as a picture the model can look at for context. */
+fun interface PagePicture {
+    /** The picture as a data URL, or null when it isn't to be sent. */
+    suspend fun dataUrl(): String?
+}
+
 data class TranslationRequest(
     val text: String,
     val forceDictionary: Boolean = false,
     val sourceLang: String = SOURCE_AUTO,
     val targetLang: String = TARGET_DEFAULT,
+    val page: PagePicture? = null,
 )
 
 data class TranslationState(
@@ -68,7 +79,7 @@ sealed interface ProviderAccess {
 }
 
 fun interface ChatStreamer {
-    fun stream(provider: ApiProviderSpec, apiKey: String, prompt: String): Flow<String>
+    fun stream(provider: ApiProviderSpec, apiKey: String, prompt: String, imageDataUrl: String?): Flow<String>
 }
 
 /** Runs one translation at a time, followed by its optional back-translation. */
@@ -168,21 +179,33 @@ class TranslationSession(
             return
         }
 
-        val built = buildTranslationPrompt(text, mode, request.sourceLang, request.targetLang)
-        val received = Receiver(built) { partial ->
-            if (run === currentRun) mutableState.update { it.copy(text = partial) }
+        var received: Receiver? = null
+        suspend fun receive(picture: String?) {
+            val built = buildTranslationPrompt(text, mode, request.sourceLang, request.targetLang, withPage = picture != null)
+            val receiver = Receiver(built) { partial ->
+                if (run === currentRun) mutableState.update { it.copy(text = partial) }
+            }
+            received = receiver
+            streamer.stream(access.provider, access.apiKey, built.prompt, picture).collect(receiver::accept)
         }
         try {
-            streamer.stream(access.provider, access.apiKey, built.prompt).collect(received::accept)
+            val picture = if (access.provider.supportsVision) request.page?.dataUrl() else null
+            try {
+                receive(picture)
+            } catch (refused: ApiException) {
+                // The picture only helps, so a model that can't take it still translates the words.
+                if (picture == null || refused.statusCode !in PICTURE_REFUSED) throw refused
+                receive(null)
+            }
         } catch (cancelled: CancellationException) {
             if (stoppedRun === run) {
-                val partial = received.finish()
+                val partial = received?.finish().orEmpty()
                 mutableState.update { it.copy(status = RunStatus.STOPPED, text = partial) }
             }
             throw cancelled
         } catch (failure: Exception) {
             if (run === currentRun) {
-                val partial = received.finish()
+                val partial = received?.finish().orEmpty()
                 val message = failure.message?.takeIf { it.isNotBlank() } ?: failure.javaClass.simpleName
                 mutableState.update {
                     it.copy(status = RunStatus.FAILED, text = partial, error = RunError.Message(message))
@@ -192,7 +215,7 @@ class TranslationSession(
         }
 
         if (run !== currentRun) return
-        val result = received.finish()
+        val result = received?.finish().orEmpty()
         mutableState.update { it.copy(status = RunStatus.DONE, text = result) }
         try {
             onFinished(text, result, mode)
@@ -233,12 +256,13 @@ class TranslationSession(
         language: String,
         access: ProviderAccess.Ready,
     ) {
+        // Without the picture: seeing the page would hide mistakes in the translation being checked.
         val built = buildBackTranslationPrompt(translation, backTranslationLanguageLabel(language))
         val received = Receiver(built) { partial ->
             if (run === currentBackRun) updateBack { it.copy(text = partial) }
         }
         try {
-            streamer.stream(access.provider, access.apiKey, built.prompt).collect(received::accept)
+            streamer.stream(access.provider, access.apiKey, built.prompt, null).collect(received::accept)
         } catch (cancelled: CancellationException) {
             if (stoppedBackRun === run) {
                 val partial = received.finish()

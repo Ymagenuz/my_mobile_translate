@@ -1,5 +1,7 @@
 package com.ymagenuz.snipdotranslate.domain
 
+import com.ymagenuz.snipdotranslate.api.ApiException
+import com.ymagenuz.snipdotranslate.core.DEEPSEEK_API_PROVIDER
 import com.ymagenuz.snipdotranslate.core.DEFAULT_API_PROVIDER
 import com.ymagenuz.snipdotranslate.core.TranslationMode
 import com.ymagenuz.snipdotranslate.core.apiProvider
@@ -7,6 +9,7 @@ import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.consumeAsFlow
@@ -16,12 +19,13 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TranslationSessionTest {
-    private class Call(val prompt: String) {
+    private class Call(val prompt: String, val picture: String?) {
         val channel = Channel<String>(Channel.UNLIMITED)
         var completed = false
 
@@ -33,6 +37,10 @@ class TranslationSessionTest {
 
         fun fail(message: String) {
             channel.close(IOException(message))
+        }
+
+        fun refuse(statusCode: Int) {
+            channel.close(ApiException("HTTP $statusCode", statusCode))
         }
     }
 
@@ -46,8 +54,8 @@ class TranslationSessionTest {
 
         val session = TranslationSession(
             scope = scope,
-            streamer = ChatStreamer { _, _, prompt ->
-                val call = Call(prompt)
+            streamer = ChatStreamer { _, _, prompt, picture ->
+                val call = Call(prompt, picture)
                 calls += call
                 call.channel.consumeAsFlow().onCompletion { call.completed = true }
             },
@@ -107,6 +115,99 @@ class TranslationSessionTest {
         assertEquals(TranslationMode.AUTO, h.state.mode)
         assertTrue("原文语言：Français" in h.calls.single().prompt)
         assertTrue("目标语言：日本語" in h.calls.single().prompt)
+    }
+
+    private val picture = "data:image/jpeg;base64,AAAA"
+    private val pageNote = "附图是下方文本所在的页面"
+
+    @Test
+    fun wordsFromAPictureAreSentWithIt() = test { h ->
+        h.session.translate(TranslationRequest(sentence, page = { picture }))
+
+        assertEquals(picture, h.calls.single().picture)
+        assertTrue(pageNote in h.calls.single().prompt)
+        assertTrue(sentence in h.calls.single().prompt)
+
+        h.calls.single().fail("connection lost")
+        h.session.retry()
+        assertEquals(picture, h.calls.last().picture)
+    }
+
+    @Test
+    fun withoutAPictureThePromptDoesNotMentionOne() = test { h ->
+        h.translate(sentence)
+        h.session.translate(TranslationRequest(sentence, page = { null }))
+
+        assertEquals(2, h.calls.size)
+        h.calls.forEach {
+            assertNull(it.picture)
+            assertFalse(pageNote in it.prompt)
+        }
+    }
+
+    @Test
+    fun aModelThatDoesNotReadImagesGetsOnlyTheWords() = test { h ->
+        h.access = ProviderAccess.Ready(apiProvider(DEEPSEEK_API_PROVIDER), "key")
+        var encoded = false
+        h.session.translate(TranslationRequest(sentence, page = { encoded = true; picture }))
+
+        assertNull(h.calls.single().picture)
+        assertFalse(pageNote in h.calls.single().prompt)
+        assertFalse(encoded)
+    }
+
+    @Test
+    fun aRefusedPictureIsLeftOutAndTheWordsTranslated() = test { h ->
+        h.session.translate(TranslationRequest(sentence, page = { picture }))
+        h.calls.single().refuse(400)
+
+        assertEquals(2, h.calls.size)
+        assertNull(h.calls.last().picture)
+        assertFalse(pageNote in h.calls.last().prompt)
+        assertEquals(RunStatus.RUNNING, h.state.status)
+
+        h.calls.last().send("译文")
+        h.calls.last().finish()
+        assertEquals(RunStatus.DONE, h.state.status)
+        assertEquals("译文", h.state.text)
+    }
+
+    @Test
+    fun otherFailuresAreNotTakenForARefusedPicture() = test { h ->
+        for (code in listOf(401, 429, 500)) {
+            h.calls.clear()
+            h.session.translate(TranslationRequest(sentence, page = { picture }))
+            h.calls.single().refuse(code)
+            assertEquals(RunStatus.FAILED, h.state.status)
+            assertEquals(RunError.Message("HTTP $code"), h.state.error)
+        }
+        // And a refusal of the words alone is reported, not tried again.
+        h.calls.clear()
+        h.translate(sentence)
+        h.calls.single().refuse(400)
+        assertEquals(RunStatus.FAILED, h.state.status)
+    }
+
+    @Test
+    fun backTranslationNeverGetsThePicture() = test { h ->
+        h.backEnabled = true
+        h.session.translate(TranslationRequest(sentence, page = { picture }))
+        h.calls.single().send("这是一个应该翻译的完整句子。")
+        h.calls.single().finish()
+
+        assertEquals(2, h.calls.size)
+        assertNull(h.calls.last().picture)
+        assertFalse(pageNote in h.calls.last().prompt)
+    }
+
+    @Test
+    fun stoppingWhileThePictureIsPreparedEndsTheRun() = test { h ->
+        h.session.translate(TranslationRequest(sentence, page = { awaitCancellation() }))
+        assertEquals(RunStatus.RUNNING, h.state.status)
+
+        h.session.stop()
+        assertEquals(RunStatus.STOPPED, h.state.status)
+        assertTrue(h.calls.isEmpty())
     }
 
     @Test
@@ -345,10 +446,10 @@ class TranslationSessionTest {
     @Test
     fun aHistoryFailureDoesNotLoseTheTranslation() = runTest {
         val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
-        val call = Call("")
+        val call = Call("", null)
         val session = TranslationSession(
             scope = scope,
-            streamer = ChatStreamer { _, _, _ -> call.channel.consumeAsFlow() },
+            streamer = ChatStreamer { _, _, _, _ -> call.channel.consumeAsFlow() },
             providerAccess = { ProviderAccess.Ready(apiProvider(DEFAULT_API_PROVIDER), "k") },
             backTranslationEnabled = { false },
             onFinished = { _, _, _ -> throw IOException("disk full") },

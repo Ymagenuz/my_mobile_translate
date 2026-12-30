@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name" translatable="false">SnipDo Translate</string>
     <string name="selection_service_label">SnipDo screen selection</string>
-    <string name="selection_service_description">Lets you select words anywhere on your screen to translate them, without Android asking each time. It only takes a screenshot when you tap the Select on screen tile, this feature\'s shortcut or its Capture button. While you continue a selection, it notices how far apps scroll, to keep the selection marked. It can\'t read the content of other apps, and screenshots stay in memory on your phone.</string>
+    <string name="selection_service_description">Lets you select words anywhere on your screen to translate them, without Android asking each time. It only takes a screenshot when you tap the Select on screen tile, this feature\'s shortcut or its Capture button. While you continue a selection, it notices how far apps scroll, to keep the selection marked. It can\'t read the content of other apps. Screenshots are never saved. When you translate words from one, it\'s also sent to your translation service for context, which you can turn off in the app\'s settings.</string>
     <string name="tile_select_on_screen">Select on screen</string>
     <string name="tile_translate_clipboard">Translate clipboard</string>
     <string name="action_open_in_app">Open in app</string>
@@ -110,6 +110,7 @@
     <string name="settings_selection">Screen selection</string>
     <string name="settings_selection_how">Add the Select on screen tile to Quick Settings, then tap it on any screen. Each time, Android asks whether to share the screen with SnipDo: tap Start or Share screen. You can also take a screenshot and share it to SnipDo.</string>
     <string name="settings_selection_privacy">SnipDo takes one screenshot and stops capturing straight away. The screenshot stays in memory on this phone. Nothing is sent until you confirm, and then only the words you selected.</string>
+    <string name="settings_selection_privacy_page">SnipDo takes one screenshot and stops capturing straight away. The screenshot stays in memory and is never saved. Nothing is sent until you confirm. Then the words you selected go to your translation service with the screenshot, so they\'re translated in context. To send only the words, turn off Use the page as context in Settings.</string>
     <string name="settings_selection_accessibility">Accessibility service (optional)</string>
     <string name="settings_selection_accessibility_on">On. The tile captures without asking. If you also turned on the SnipDo screen selection shortcut in Accessibility settings, its floating button or gesture starts a selection from any screen.</string>
     <string name="settings_selection_accessibility_off">Off. Turn on SnipDo screen selection in Accessibility settings and the tile captures without asking. You can also turn on its shortcut there: a floating button or gesture that starts a selection from any screen. Whenever the service is off, the tile asks as above.</string>
@@ -124,6 +125,9 @@
     <string name="settings_tile_not_added">“%1$s” wasn\'t added. To add it yourself, open Quick Settings, tap the pencil (Edit) button and drag it into your tiles.</string>
     <string name="settings_translation">Translation</string>
     <string name="settings_back_translation">Back-translate each finished translation</string>
+    <string name="settings_page_context">Use the page as context</string>
+    <string name="settings_page_context_hint">Sends the whole screenshot or photo with the words you select on it, so the model sees what they\'re about</string>
+    <string name="settings_page_context_unsupported">Only the words are sent, because image input is off for %1$s</string>
     <string name="settings_api_hint">Every provider uses the OpenAI Chat Completions format. API keys are encrypted and stored per provider on this phone.</string>
     <string name="settings_provider">Provider</string>
     <string name="settings_base_url">Base URL</string>
@@ -132,7 +136,7 @@
     <string name="settings_fetch_models">Fetch models</string>
     <string name="settings_fetching">Fetching…</string>
     <string name="settings_search_models">Search models</string>
-    <string name="settings_vision">Supports image OCR</string>
+    <string name="settings_vision">Supports image input (OCR and page context)</string>
     <string name="settings_audio">Supports audio input (interpretation)</string>
     <string name="settings_disable_thinking">Turn off thinking</string>
     <string name="settings_saved">Saved</string>
@@ -209,6 +213,7 @@
     <string name="settings_accessibility_off">Accessibility service · Off</string>
     <string name="settings_selection_how_title">How it works</string>
     <string name="settings_selection_privacy_short">One screenshot per tap, kept in memory on this phone. Only the words you select are sent.</string>
+    <string name="settings_selection_privacy_short_page">One screenshot per tap, kept in memory and never saved. When you translate, it\'s sent with the words you select.</string>
     <string name="settings_app">App</string>
     <string name="settings_update_available">Settings, update available</string>
     <string name="history_search">Search history</string>

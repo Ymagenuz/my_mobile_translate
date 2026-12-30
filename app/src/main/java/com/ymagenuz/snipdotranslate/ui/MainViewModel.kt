@@ -253,6 +253,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setPageContext(enabled: Boolean) {
+        viewModelScope.launch { app.settingsStore.update { it.copy(pageContext = enabled) } }
+    }
+
     fun openHistoryEntry(entry: HistoryEntry) {
         val current = settings.value
         input = entry.source

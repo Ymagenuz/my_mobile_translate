@@ -56,7 +56,7 @@ fun createHttpClient(): OkHttpClient = OkHttpClient.Builder()
     .connectionPool(ConnectionPool(5, KEEP_ALIVE_SECONDS, TimeUnit.SECONDS))
     .build()
 
-/** A message with a single image, as used for reading text with a vision model. */
+/** A message with a single image, for reading its text or for translating text in its context. */
 fun visionMessageContent(prompt: String, imageDataUrl: String): JsonElement = buildJsonArray {
     addJsonObject {
         put("type", "text")
@@ -95,10 +95,18 @@ class ChatClient(private val http: OkHttpClient = createHttpClient()) {
     /**
      * Emits text as it arrives. Text received before a failure is still emitted.
      * Cancelling the collector cancels the HTTP call, so the model stops generating.
+     * With [imageDataUrl], the prompt goes with that picture, which takes longer to answer.
      */
-    fun streamChat(provider: ApiProviderSpec, apiKey: String, prompt: String): Flow<String> = callbackFlow {
+    fun streamChat(
+        provider: ApiProviderSpec,
+        apiKey: String,
+        prompt: String,
+        imageDataUrl: String? = null,
+    ): Flow<String> = callbackFlow {
+        val content = if (imageDataUrl == null) JsonPrimitive(prompt) else visionMessageContent(prompt, imageDataUrl)
+        val client = if (imageDataUrl == null) http else longCalls
         val call = try {
-            http.newCall(chatRequest(provider, apiKey, JsonPrimitive(prompt), streaming = true))
+            client.newCall(chatRequest(provider, apiKey, content, streaming = true))
         } catch (_: IllegalArgumentException) {
             close(invalidRequest())
             awaitClose { }

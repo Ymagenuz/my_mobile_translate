@@ -98,6 +98,25 @@ Einstein wrote ${'$'}E = mc^2${'$'} in Equation~\ref{eq:mass}.
     }
 
     @Test
+    fun aPageNoteGoesBeforeTheUnchangedPrompt() {
+        for (mode in listOf(TranslationMode.EN_TO_ZH, TranslationMode.ZH_TO_EN, TranslationMode.AUTO, TranslationMode.DICTIONARY)) {
+            val plain = buildTranslationPrompt("bank", mode, targetLang = "ja").prompt
+            val withPage = buildTranslationPrompt("bank", mode, targetLang = "ja", withPage = true).prompt
+            val note = Prompts.pagePicture(dictionary = mode == TranslationMode.DICTIONARY)
+            assertEquals(note + "\n\n" + plain, withPage)
+        }
+    }
+
+    @Test
+    fun aPageNoteKeepsFormatAndProtection() {
+        val built = buildTranslationPrompt("# Energy\n\n- \$E=mc^2\$", TranslationMode.EN_TO_ZH, withPage = true)
+        assertTrue("请保留标题层级、段落、列表、表格、链接和代码块结构" in built.prompt)
+        assertTrue("附图是下方文本所在的页面" in built.prompt)
+        assertFalse("\$E=mc^2\$" in built.prompt)
+        assertEquals(1, built.replacements.size)
+    }
+
+    @Test
     fun backTranslationSeesOnlyTheTranslation() {
         val prompt = buildBackTranslationPrompt("This is a test sentence.", "简体中文").prompt
         assertTrue("翻译成简体中文" in prompt)

@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity() {
                             onSelection = { viewModel.open(Route.SELECTION) },
                         )
                         Route.API -> ApiSettingsScreen(viewModel, onBack = back)
-                        Route.SELECTION -> SelectionSettingsScreen(onBack = back)
+                        Route.SELECTION -> SelectionSettingsScreen(viewModel, onBack = back)
                         Route.INTERPRET -> InterpretScreen(
                             interpretViewModel,
                             onBack = back,

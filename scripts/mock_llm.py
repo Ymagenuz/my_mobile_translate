@@ -6,12 +6,16 @@ In the app, choose the OpenAI-compatible provider with base URL http://127.0.0.1
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+# Turns pictures down, like a text model that was set up as reading them.
+TEXT_ONLY_MODEL = "mock-text-only"
 
 FAST_DELAY = 0.05
 SLOW_DELAY = 1.0
@@ -90,8 +94,17 @@ def chunks_for(prompt: str) -> tuple[list[str], float]:
     return ["## 译文标题\n\n", "这是一段", "**流式**", "返回的译文。\n\n", "- 第一项\n", "- 第二项\n"], FAST_DELAY
 
 
-def record(prompt: str) -> None:
-    """Appends the text sent for translation to the MOCK_LOG file, if one is set."""
+def split_content(content) -> tuple[str, bytes | None]:
+    """The text of a message, and the picture sent with it, if any."""
+    if isinstance(content, str):
+        return content, None
+    text = "\n".join(part["text"] for part in content if part["type"] == "text")
+    urls = [part["image_url"]["url"] for part in content if part["type"] == "image_url"]
+    return text, base64.b64decode(urls[0].partition(",")[2]) if urls else None
+
+
+def record(prompt: str, picture: bytes | None) -> None:
+    """Appends the text sent for translation to the MOCK_LOG file, if one is set, and keeps the last picture beside it."""
     path = os.environ.get("MOCK_LOG")
     if not path:
         return
@@ -99,7 +112,11 @@ def record(prompt: str) -> None:
     position = max(prompt.rfind(mark) + len(mark) if mark in prompt else -1 for mark in marks)
     source = prompt[position:].strip() if position >= 0 else "<image or audio request>"
     with open(path, "a", encoding="utf-8") as log:
-        log.write(json.dumps(source, ensure_ascii=False) + "\n")
+        note = f" + picture, {len(picture) // 1024} KB" if picture else ""
+        log.write(json.dumps(source, ensure_ascii=False) + note + "\n")
+    if picture:
+        with open(path + ".jpg", "wb") as image:
+            image.write(picture)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -109,7 +126,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self) -> None:
-        body = json.dumps({"data": [{"id": "mock-model"}, {"id": "mock-model-large"}]}).encode()
+        body = json.dumps({"data": [{"id": "mock-model"}, {"id": "mock-model-large"}, {"id": TEXT_ONLY_MODEL}]}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
@@ -123,9 +140,11 @@ class Handler(BaseHTTPRequestHandler):
             self.fail(401, "Invalid API key")
             return
 
-        content = request["messages"][0]["content"]
-        prompt = content if isinstance(content, str) else json.dumps(content, ensure_ascii=False)
-        record(prompt)
+        prompt, picture = split_content(request["messages"][0]["content"])
+        record(prompt, picture)
+        if picture and request.get("model") == TEXT_ONLY_MODEL:
+            self.fail(400, "This model does not support image input")
+            return
         if not request.get("stream"):
             self.reply_whole(transcript(prompt) if "逐字转写" in prompt else "这是从图片读取的文字。")
             return

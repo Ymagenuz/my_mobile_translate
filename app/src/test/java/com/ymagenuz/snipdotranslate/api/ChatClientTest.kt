@@ -103,6 +103,23 @@ class ChatClientTest {
     }
 
     @Test
+    fun aPictureIsStreamedWithThePrompt() {
+        server.enqueue(sse(delta("译文"), "data: [DONE]\n\n"))
+
+        val reply = runBlocking { client.streamChat(provider, "k", "the prompt", "data:image/jpeg;base64,AAAA").toList() }
+
+        assertEquals(listOf("译文"), reply)
+        val body = requestJson()
+        assertEquals("true", body.getValue("stream").jsonPrimitive.content)
+        val content = body.getValue("messages").jsonArray.single().jsonObject.getValue("content").jsonArray
+        assertEquals("the prompt", content[0].jsonObject.getValue("text").jsonPrimitive.content)
+        assertEquals(
+            "data:image/jpeg;base64,AAAA",
+            content[1].jsonObject.getValue("image_url").jsonObject.getValue("url").jsonPrimitive.content,
+        )
+    }
+
+    @Test
     fun thinkingOptionsAreSentForEachProvider() {
         server.enqueue(sse("data: [DONE]\n\n"))
         server.enqueue(sse("data: [DONE]\n\n"))
