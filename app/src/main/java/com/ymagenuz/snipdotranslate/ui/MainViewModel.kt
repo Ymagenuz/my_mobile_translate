@@ -9,8 +9,12 @@ import androidx.lifecycle.viewModelScope
 import com.ymagenuz.snipdotranslate.BuildConfig
 import com.ymagenuz.snipdotranslate.SnipDoApp
 import com.ymagenuz.snipdotranslate.core.API_PROVIDERS
+import com.ymagenuz.snipdotranslate.core.AUTOMATIC_ROUTING
 import com.ymagenuz.snipdotranslate.core.ApiProviderConfig
 import com.ymagenuz.snipdotranslate.core.HistoryEntry
+import com.ymagenuz.snipdotranslate.core.ModelDetails
+import com.ymagenuz.snipdotranslate.core.ModelOptions
+import com.ymagenuz.snipdotranslate.core.ProviderRouting
 import com.ymagenuz.snipdotranslate.core.ReleaseInfo
 import com.ymagenuz.snipdotranslate.core.SOURCE_AUTO
 import com.ymagenuz.snipdotranslate.core.TARGET_DEFAULT
@@ -44,7 +48,14 @@ data class ApiDraft(
     val disableThinking: Boolean,
     val apiKey: String,
     val supportsAudio: Boolean = false,
-)
+    val routing: ProviderRouting = AUTOMATIC_ROUTING,
+) {
+    /** What belongs to the model rather than to the service. */
+    val options: ModelOptions get() = ModelOptions(supportsVision, disableThinking, routing)
+
+    fun with(options: ModelOptions) =
+        copy(supportsVision = options.supportsVision, disableThinking = options.disableThinking, routing = options.routing)
+}
 
 enum class Route { TRANSLATE, HISTORY, SETTINGS, API, SELECTION, INTERPRET }
 
@@ -293,9 +304,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 config.disableThinking,
                 app.keyVault.read(provider.providerId),
                 supportsAudio = config.supportsAudio,
+                routing = config.routing,
             )
         }
     }
+
+    /** An OpenRouter model's details and providers; throws an IOException if they can't be had. */
+    suspend fun modelDetails(draft: ApiDraft): ModelDetails =
+        app.modelCatalog.details(draft.baseUrl, draft.model, draft.apiKey.trim())
 
     suspend fun fetchModels(providerId: String, draft: ApiDraft): List<String> {
         val config = validatedProviderConfig(
@@ -320,6 +336,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     draft.disableThinking,
                     BuildConfig.ALLOW_LOCAL_HTTP,
                     supportsAudio = draft.supportsAudio,
+                    routing = draft.routing,
                 ).takeIf { it.model.isNotEmpty() }
             } catch (_: IllegalArgumentException) {
                 null

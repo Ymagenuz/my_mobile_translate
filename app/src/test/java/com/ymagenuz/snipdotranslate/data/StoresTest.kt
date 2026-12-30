@@ -4,10 +4,13 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.ymagenuz.snipdotranslate.core.AUTOMATIC_ROUTING
 import com.ymagenuz.snipdotranslate.core.ApiProviderConfig
 import com.ymagenuz.snipdotranslate.core.DEEPSEEK_API_PROVIDER
 import com.ymagenuz.snipdotranslate.core.DEFAULT_API_PROVIDER
 import com.ymagenuz.snipdotranslate.core.MAX_HISTORY_ITEMS
+import com.ymagenuz.snipdotranslate.core.OPENROUTER_API_PROVIDER
+import com.ymagenuz.snipdotranslate.core.ProviderRouting
 import com.ymagenuz.snipdotranslate.core.SpeakerSetup
 import java.io.File
 import java.time.LocalDateTime
@@ -18,6 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -206,6 +210,39 @@ class StoresTest {
         val saved = store.current()
         assertTrue(saved.resolvedProvider().supportsAudio)
         assertFalse(saved.resolvedProvider(DEEPSEEK_API_PROVIDER).supportsAudio)
+    }
+
+    @Test
+    fun chosenProvidersAreSavedOnlyWhereThereAreAny() = runBlocking {
+        val raw = dataStore()
+        val store = SettingsStore(raw)
+        val routing = ProviderRouting(listOf("particle-ai/us", "deepinfra/fp8"), allowFallbacks = false, zdr = true)
+        val address = "https://openrouter.ai/api/v1"
+
+        store.update {
+            it.copy(
+                apiConfigs = mapOf(
+                    OPENROUTER_API_PROVIDER to ApiProviderConfig(address, "a/b", true, true, routing = routing),
+                    DEFAULT_API_PROVIDER to ApiProviderConfig("https://example.org/v1", "m", false),
+                ),
+            )
+        }
+
+        assertEquals(routing, store.current().resolvedProvider(OPENROUTER_API_PROVIDER).routing)
+        assertEquals(AUTOMATIC_ROUTING, store.current().resolvedProvider(DEFAULT_API_PROVIDER).routing)
+        val saved = raw.data.first()[stringPreferencesKey("api_configs")].orEmpty()
+        assertEquals(1, saved.split("routing").size - 1)
+    }
+
+    @Test
+    fun aConfigWithUnusableProvidersIsDropped() = runBlocking {
+        val raw = dataStore()
+        raw.edit {
+            it[stringPreferencesKey("api_configs")] = """{
+                "openrouter":{"baseUrl":"https://b.example/v1","model":"m","supportsVision":true,"routing":{"order":["Not A Slug"]}}
+            }"""
+        }
+        assertTrue(SettingsStore(raw).current().apiConfigs.isEmpty())
     }
 
     @Test

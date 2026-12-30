@@ -10,9 +10,11 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.ymagenuz.snipdotranslate.core.API_PROVIDERS
+import com.ymagenuz.snipdotranslate.core.AUTOMATIC_ROUTING
 import com.ymagenuz.snipdotranslate.core.ApiProviderConfig
 import com.ymagenuz.snipdotranslate.core.ApiProviderSpec
 import com.ymagenuz.snipdotranslate.core.DEFAULT_API_PROVIDER
+import com.ymagenuz.snipdotranslate.core.ProviderRouting
 import com.ymagenuz.snipdotranslate.core.SOURCE_AUTO
 import com.ymagenuz.snipdotranslate.core.SOURCE_LANGUAGES
 import com.ymagenuz.snipdotranslate.core.SpeakerSetup
@@ -72,12 +74,17 @@ data class AppSettings(
 }
 
 @Serializable
+private data class StoredRouting(val order: List<String> = emptyList(), val allowFallbacks: Boolean = true, val zdr: Boolean = false)
+
+@Serializable
 private data class StoredConfig(
     val baseUrl: String,
     val model: String,
     val supportsVision: Boolean,
     val disableThinking: Boolean = false,
     val supportsAudio: Boolean = false,
+    // Only where providers were chosen.
+    val routing: StoredRouting? = null,
 )
 
 /** Saved settings. A bad value falls back to its default without losing the others. */
@@ -142,6 +149,7 @@ class SettingsStore(
                     config.disableThinking,
                     allowLocalHttp,
                     supportsAudio = config.supportsAudio,
+                    routing = config.routing?.let { ProviderRouting(it.order, it.allowFallbacks, it.zdr) } ?: AUTOMATIC_ROUTING,
                 )
                 if (validated.model.isEmpty()) null else providerId to validated
             } catch (_: IllegalArgumentException) {
@@ -154,7 +162,14 @@ class SettingsStore(
         preferences[API_PROVIDER] = settings.apiProvider
         preferences[API_CONFIGS] = JSON.encodeToString(
             settings.apiConfigs.mapValues { (_, config) ->
-                StoredConfig(config.baseUrl, config.model, config.supportsVision, config.disableThinking, config.supportsAudio)
+                StoredConfig(
+                    config.baseUrl,
+                    config.model,
+                    config.supportsVision,
+                    config.disableThinking,
+                    config.supportsAudio,
+                    config.routing.takeUnless { it.isAutomatic }?.let { StoredRouting(it.order, it.allowFallbacks, it.zdr) },
+                )
             },
         )
         preferences[BACK_TRANSLATION] = settings.backTranslation

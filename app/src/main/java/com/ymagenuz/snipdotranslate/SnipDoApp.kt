@@ -3,6 +3,7 @@ package com.ymagenuz.snipdotranslate
 import android.app.Application
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.ymagenuz.snipdotranslate.api.ChatClient
+import com.ymagenuz.snipdotranslate.api.OpenRouterCatalog
 import com.ymagenuz.snipdotranslate.api.createHttpClient
 import com.ymagenuz.snipdotranslate.data.AndroidKeystoreCipher
 import com.ymagenuz.snipdotranslate.data.HistoryStore
@@ -30,6 +31,7 @@ class SnipDoApp : Application() {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val http by lazy { createHttpClient() }
     val chatClient by lazy { ChatClient(http) }
+    val modelCatalog by lazy { OpenRouterCatalog(http) }
     val updateChecker by lazy { UpdateChecker(http, BuildConfig.VERSION_NAME) }
     val updateDownloader by lazy { UpdateDownloader(http, BuildConfig.VERSION_NAME) }
     val settingsStore by lazy {

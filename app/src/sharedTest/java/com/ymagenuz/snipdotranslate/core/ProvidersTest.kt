@@ -1,5 +1,7 @@
 package com.ymagenuz.snipdotranslate.core
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -69,6 +71,135 @@ class ProvidersTest {
             buildJsonObject { putJsonObject("reasoning") { put("effort", "none") } },
             chatCompletionOptions(openRouter, streaming = true).extraBody,
         )
+    }
+
+    private fun openRouterRequest(routing: ProviderRouting, disableThinking: Boolean = false): JsonObject? = chatCompletionOptions(
+        apiProvider(
+            OPENROUTER_API_PROVIDER,
+            ApiProviderConfig("https://openrouter.ai/api/v1", "some/model", true, disableThinking, routing = routing),
+        ),
+    ).extraBody
+
+    @Test
+    fun chosenProvidersReachTheRequestAtStandardPrices() {
+        // As the desktop sends it for the recommended model, accepted by OpenRouter in a live test on 2026-12-30.
+        assertEquals(
+            Json.parseToJsonElement(
+                """{"reasoning":{"effort":"none"},"provider":{"order":["morph/fp8","particle-ai/us","deepinfra/fp8"],
+                   "allow_fallbacks":true,"zdr":true},"service_tier":"default"}""",
+            ),
+            openRouterRequest(defaultRouting(OPENROUTER_API_PROVIDER, " $RECOMMENDED_OPENROUTER_MODEL "), disableThinking = true),
+        )
+        assertEquals(
+            Json.parseToJsonElement("""{"provider":{"order":["particle-ai/us"],"allow_fallbacks":false},"service_tier":"default"}"""),
+            openRouterRequest(ProviderRouting(listOf("particle-ai/us"), allowFallbacks = false)),
+        )
+        assertEquals(
+            Json.parseToJsonElement("""{"provider":{"zdr":true},"service_tier":"default"}"""),
+            openRouterRequest(ProviderRouting(zdr = true)),
+        )
+    }
+
+    @Test
+    fun automaticRoutingAddsNothingToTheRequest() {
+        assertNull(openRouterRequest(AUTOMATIC_ROUTING))
+        // Without a list, "no fallbacks" would mean "only the provider ranked first".
+        assertNull(openRouterRequest(ProviderRouting(allowFallbacks = false)))
+    }
+
+    @Test
+    fun onlyOpenRouterIsToldAboutProviders() {
+        val config = ApiProviderConfig("https://example.org/v1", "m", false, routing = ProviderRouting(listOf("morph/fp8"), zdr = true))
+        API_PROVIDERS.map { it.providerId }.filter { it != OPENROUTER_API_PROVIDER }.forEach {
+            assertNull(chatCompletionOptions(apiProvider(it, config)).extraBody)
+        }
+    }
+
+    @Test
+    fun onlyTestedModelsStartWithChosenProviders() {
+        assertEquals(AUTOMATIC_ROUTING, defaultRouting(OPENROUTER_API_PROVIDER, "openai/gpt-6-luna"))
+        assertEquals(AUTOMATIC_ROUTING, defaultRouting(DEEPSEEK_API_PROVIDER, RECOMMENDED_OPENROUTER_MODEL))
+    }
+
+    @Test
+    fun invalidProviderOrdersAreRefused() {
+        listOf(listOf("morph", "morph"), listOf("Morph"), listOf("morph/"), listOf("")).forEach {
+            assertThrows("should refuse: $it", IllegalArgumentException::class.java) { ProviderRouting(it) }
+        }
+    }
+
+    @Test
+    fun aListIsTickedMovedAndEmptied() {
+        val two = ProviderRouting().toggled("a").toggled("b/fp8")
+        assertEquals(listOf("a", "b/fp8"), two.order)
+        assertEquals(listOf("b/fp8", "a"), two.moved("b/fp8", -1).order)
+        assertEquals(two, two.moved("a", -1))
+        assertEquals(two, two.moved("b/fp8", 5))
+        assertEquals(two, two.moved("missing", 1))
+        // An emptied list starts over with others allowed.
+        assertEquals(AUTOMATIC_ROUTING, ProviderRouting(listOf("a"), allowFallbacks = false).toggled("a"))
+    }
+
+    private fun details(model: String, images: Boolean, thinks: Boolean?, canSkip: Boolean) =
+        ModelDetails(model, model, null, images, thinks, canSkip, emptyList())
+
+    @Test
+    fun eachModelKeepsItsOwnOptions() {
+        val choices = ModelChoices()
+        val first = ModelOptions(supportsVision = true, disableThinking = false, routing = ProviderRouting(listOf("a")))
+
+        // A new model starts with its own routing, and borrows the switches until its details load.
+        val waiting = choices.change("x/one", "x/two", first)
+        assertEquals(first.copy(routing = AUTOMATIC_ROUTING), waiting)
+        val second = choices.apply(details("x/two", images = false, thinks = true, canSkip = true), waiting)
+        assertEquals(ModelOptions(false, true, AUTOMATIC_ROUTING), second)
+        // Only once, so a switch the user then changes stays.
+        assertEquals(waiting, choices.apply(details("x/two", images = false, thinks = true, canSkip = true), waiting))
+
+        assertEquals(first, choices.change("x/two", " x/one ", second))
+        assertEquals(second, choices.change("x/one", "x/two", first))
+        assertEquals(second, choices.change("x/two", "x/two ", second))
+    }
+
+    @Test
+    fun aModelLeftBeforeItsDetailsLoadedStillGetsThemLater() {
+        val choices = ModelChoices()
+        val first = ModelOptions(supportsVision = true, disableThinking = true, routing = AUTOMATIC_ROUTING)
+        val typing = choices.change("x/one", "x/tw", first)
+        val two = choices.change("x/tw", "x/two", typing)
+        assertEquals(two, choices.apply(details("x/tw", images = false, thinks = null, canSkip = false), two))
+        choices.change("x/two", "x/tw", two)
+        assertEquals(
+            ModelOptions(false, true, AUTOMATIC_ROUTING),
+            choices.apply(details("x/tw", images = false, thinks = null, canSkip = false), typing),
+        )
+    }
+
+    @Test
+    fun theRecommendedModelStartsWithItsProviders() {
+        val options = ModelOptions(supportsVision = true, disableThinking = true, routing = AUTOMATIC_ROUTING)
+        assertEquals(
+            listOf("morph/fp8", "particle-ai/us", "deepinfra/fp8"),
+            ModelChoices().change("x/one", RECOMMENDED_OPENROUTER_MODEL, options).routing.order,
+        )
+    }
+
+    @Test
+    fun lowPrecisionIsReadFromTheSlug() {
+        mapOf("a/fp8" to false, "a" to false, "a/bf16" to false, "a/fp4/us" to true, "a/mxfp4" to true).forEach { (slug, low) ->
+            assertEquals(slug, low, ModelHost(slug, "A", 1.0, 1.0).lowPrecision)
+        }
+    }
+
+    @Test
+    fun costsAreForAThousandRequests() {
+        assertEquals(0.139, ModelHost("a", "A", inputPrice = 0.10, outputPrice = 0.30).costPerThousand(WORD_LOOKUP_TOKENS), 1e-9)
+    }
+
+    @Test
+    fun halfTypedModelIdsAreNotLookedUp() {
+        listOf("deepseek/flash-1214", " a/b:free ", "~a/b-latest").forEach { assertTrue(it, looksLikeModelId(it)) }
+        listOf("", "gpt", "a/", "/b", "a/b c").forEach { assertFalse(it, looksLikeModelId(it)) }
     }
 
     @Test

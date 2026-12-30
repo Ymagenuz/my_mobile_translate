@@ -55,6 +55,18 @@ The overlay works like the screen-capture way: part of a result can be selected,
 
 When text runs past the bottom of the screen, the overlay can carry on below it. Once your selection reaches the bottom, **Continue below** appears at the bottom edge. It keeps the words and leaves the frozen screen, with a small bar in its place. What you kept stays marked on the live app, in a colour of its own apart from the selection's blue: in apps that tell accessibility services how far they scroll, the mark moves with the text as you scroll, and elsewhere it fades once you touch the screen. Scroll the app as usual, then tap **Capture** in the bar, the tile or the shortcut. On the new screen, the lines you already have keep that colour and can't be selected twice, so you can see where you stopped and select from there. Where the scan doesn't find their text again, the place the scrolling took them still shows them. If the last line was cut off by the edge, its whole version on the new screen starts out selected in its place. **Translate**, **Edit** and **Copy** then use every part as one text, with a paragraph that runs across screens joined up; the picture that goes along for context is of the last screen. The bar's **Translate** translates what you have without capturing again, with no picture, and its ✕ discards it. Only the words are kept between screens, never the screenshots.
 
+## Choosing who serves an OpenRouter model
+
+OpenRouter passes each request on to one of the providers that run the model, and their prices, speed and handling of your text differ. With OpenRouter chosen, **Settings → Translation service** shows, as on the desktop:
+
+- **The model's details:** when it was released, whether it reads images and thinks, and about what 1,000 word lookups and 1,000 short passages cost. The estimates use what DeepSeek V4.1 Flash 1214 averaged in the desktop app's own tests, without a picture; other models differ a little, and a picture sent for context adds to the cost.
+- **Served by:** **Recommended providers**, **My own list** or **Automatic**, where OpenRouter chooses each time. The recommended ones, for `deepseek/deepseek-v4.1-flash-1214`, are Morph, then Particle AI, then DeepInfra.
+- **Tried in order:** your providers, first choice on top, with arrows to move them and ✕ to remove one. **If all of these are down, use any other provider** decides whether anyone else may step in; with it off, the request stops with an error instead.
+- **Choose providers:** all of the model's providers with their prices and, with an API key, their speed over the last half hour. Tick as many as you like. *Low precision* marks providers that run a model compressed to 6 bits or fewer, which can cost quality.
+- **Only providers that don't keep your text:** limits the choice, your list and any provider that steps in to those OpenRouter lists as keeping no data (zero data retention).
+
+The choice belongs to the model: another model starts with its own, and going back brings the earlier one back while the page is open. Choosing another model also sets **Supports image input** and **Turn off thinking** from its details; you can still change both. Only providers' standard prices are used, never faster tiers that cost several times as much. **Save** applies it all; leaving the page with unsaved changes asks first.
+
 ## Interpretation
 
 Tap **Interpret** in the app. At the bottom there's a button for each speaker, **Speaker A** and **Speaker B** to begin with, and each speaker's language above their button. A starts in the phone's language and B in English, or Chinese if the phone is in English.
@@ -83,6 +95,7 @@ The text is translated through your API key with the translation model. The conv
 - The area pen sends the rectangle you draw, and **Read with AI** the whole image, to have the text read. The translation that follows takes the page along in the same way.
 - Interpretation only listens while a speaker's button is on. The phone's speech recognition service hears the audio, and may send it to its maker's servers, as Google's does; SnipDo itself sends only the recognised text, with the last few lines for context, to your API provider. With **Supports audio input** on, speakers whose language the phone can't hear are recorded by SnipDo instead, and each sentence goes to your API provider as audio. Recordings stay in memory until they're sent and aren't kept. Conversations aren't saved.
 - The **Translate clipboard** tile sends each text you copy once, when you tap it. Text its app marked as sensitive, as password managers do, is never sent unless you paste it yourself.
+- With OpenRouter chosen, opening **Settings → Translation service** asks OpenRouter for the model's details and providers. That sends the model ID and your OpenRouter key, if there is one, but never any text.
 - API keys are encrypted with a key held in the Android Keystore. Backups and device transfers are turned off.
 - ML Kit's own usage logging is disabled in the app: with its upload path removed, logged events are discarded on the phone.
 - Update checks ask GitHub for the latest release and reveal only the app version. **Update now** downloads the APK only from this project's GitHub release, checks it against the release's SHA-256 file and that it carries the same signature, then Android asks you to confirm installing it. The first time, Android also asks you to let SnipDo install apps.
@@ -91,6 +104,7 @@ The text is translated through your API key with the translation model. The conv
 
 - Words selected on a screenshot or photo are translated with the page as context. The desktop app reads the text from an image and translates only that text.
 - Custom providers must use HTTPS, because plain HTTP would send API keys across shared networks.
+- OpenRouter's preset model is still `openai/gpt-5.6-luna`, and a new installation starts on GPTSAPI; the desktop app starts on OpenRouter with `deepseek/deepseek-v4.1-flash-1214`.
 - Not included yet: LaTeX typesetting (formulas are protected during translation and shown as source), **Locate in translation**, and Markdown formatting in the input box.
 - Russian isn't supported by the on-device scan; use the area pen.
 

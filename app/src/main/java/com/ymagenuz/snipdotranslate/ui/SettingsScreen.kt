@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
@@ -47,6 +48,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,8 +71,13 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ymagenuz.snipdotranslate.BuildConfig
 import com.ymagenuz.snipdotranslate.R
+import com.ymagenuz.snipdotranslate.api.UnknownModelException
 import com.ymagenuz.snipdotranslate.core.API_PROVIDERS
+import com.ymagenuz.snipdotranslate.core.ModelChoices
+import com.ymagenuz.snipdotranslate.core.ModelDetails
+import com.ymagenuz.snipdotranslate.core.OPENROUTER_API_PROVIDER
 import com.ymagenuz.snipdotranslate.core.apiProvider
+import com.ymagenuz.snipdotranslate.core.looksLikeModelId
 import com.ymagenuz.snipdotranslate.data.AppSettings
 import com.ymagenuz.snipdotranslate.data.UI_LANGUAGE_CHINESE
 import com.ymagenuz.snipdotranslate.data.UI_LANGUAGE_ENGLISH
@@ -79,6 +86,7 @@ import com.ymagenuz.snipdotranslate.entry.TranslateClipboardTileService
 import com.ymagenuz.snipdotranslate.select.overlay.SelectionAccessibilityService
 import com.ymagenuz.snipdotranslate.update.UpdateInstaller
 import java.io.IOException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Each group as a few rows that say how things stand; the details are a page further in. */
@@ -142,7 +150,7 @@ fun SettingsScreen(viewModel: MainViewModel, onBack: () -> Unit, onApi: () -> Un
 }
 
 @Composable
-private fun RowDivider() {
+fun RowDivider() {
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 62.dp))
 }
 
@@ -252,15 +260,15 @@ private fun SelectionCard(viewModel: MainViewModel, settings: AppSettings, onSel
 
 /** A note in small type after an information mark. */
 @Composable
-private fun FinePrint(text: String, modifier: Modifier = Modifier) {
+fun FinePrint(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier) {
         Icon(
             AppIcons.Info,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = color,
             modifier = Modifier.padding(top = 1.dp).size(16.dp),
         )
-        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text, style = MaterialTheme.typography.bodySmall, color = color)
     }
 }
 
@@ -438,7 +446,9 @@ private fun UpdateActions(viewModel: MainViewModel) {
     }
 }
 
-/** The provider, its address, key and model, with Save always in reach under them. */
+private const val MODEL_DETAILS_DELAY_MS = 600L
+
+/** The service, its address, key and model, with Save always in reach under them. */
 @Composable
 fun ApiSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -454,37 +464,96 @@ fun ApiSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
 
+    // OpenRouter only: each model's details, and the options chosen for it while the page is open.
+    val choices = remember { ModelChoices() }
+    val details = remember { mutableStateMapOf<String, ModelDetails>() }
+    var detailsProblem by remember { mutableStateOf<DetailsProblem?>(null) }
+    var detailsAttempt by remember { mutableIntStateOf(0) }
+
+    // What Save last stored, or null until it has loaded.
+    var saved by remember { mutableStateOf<Pair<String, Map<String, ApiDraft>>?>(null) }
+    var leaving by remember { mutableStateOf(false) }
+
     LaunchedEffect(Unit) {
         drafts.putAll(viewModel.loadDrafts())
         selected = viewModel.settings.value.apiProvider
+        saved = selected to drafts.toMap()
     }
 
-    val save: () -> Unit = {
+    val chooseModel: (String) -> Unit = { model ->
+        val draft = drafts.getValue(selected)
+        val options = if (selected == OPENROUTER_API_PROVIDER) choices.change(draft.model, model, draft.options) else draft.options
+        val known = details[model.trim()]
+        drafts[selected] = draft.copy(model = model).with(if (known == null) options else choices.apply(known, options))
+        status = ""
+    }
+
+    val shown = drafts[selected]?.takeIf { selected == OPENROUTER_API_PROVIDER }
+    LaunchedEffect(shown?.model?.trim(), shown?.apiKey, detailsAttempt) {
+        val model = shown?.model?.trim() ?: return@LaunchedEffect
+        detailsProblem = null
+        if (!looksLikeModelId(model)) {
+            detailsProblem = DetailsProblem.UNKNOWN_MODEL
+            return@LaunchedEffect
+        }
+        val known = details[model]
+        // With a key, OpenRouter also says how fast each provider is.
+        if (known != null && (shown.apiKey.isBlank() || known.hosts.any { it.tokensPerSecond != null })) return@LaunchedEffect
+        // Not for every letter typed.
+        if (details.isNotEmpty() || detailsAttempt > 0) delay(MODEL_DETAILS_DELAY_MS)
+        try {
+            val loaded = viewModel.modelDetails(shown)
+            details[model] = loaded
+            drafts[OPENROUTER_API_PROVIDER]?.takeIf { it.model.trim() == model }?.let {
+                drafts[OPENROUTER_API_PROVIDER] = it.with(choices.apply(loaded, it.options))
+            }
+        } catch (_: UnknownModelException) {
+            detailsProblem = DetailsProblem.UNKNOWN_MODEL
+        } catch (_: IOException) {
+            // Details loaded without the key are still good.
+            if (known == null) detailsProblem = DetailsProblem.FAILED
+        }
+    }
+
+    val unsaved = saved?.let { it != selected to drafts.toMap() } == true
+    val leave: () -> Unit = { if (unsaved) leaving = true else onBack() }
+    BackHandler(enabled = unsaved) { leaving = true }
+
+    // Saves, and then leaves if [thenLeave] is set and it worked.
+    val save: (Boolean) -> Unit = { thenLeave ->
         // The keyboard would cover the confirmation.
         focus.clearFocus()
         keyboard?.hide()
         status = ""
         scope.launch {
-            val result = viewModel.saveApi(selected, drafts.toMap())
+            val storing = selected to drafts.toMap()
+            val result = viewModel.saveApi(storing.first, storing.second)
+            if (result == SaveResult.Saved) {
+                saved = storing
+                if (thenLeave) {
+                    onBack()
+                    return@launch
+                }
+            }
             val message = when (result) {
                 SaveResult.Saved -> resources.getString(R.string.settings_saved)
                 is SaveResult.InvalidConfig -> resources.getString(R.string.settings_invalid_config, result.providerName)
                 is SaveResult.InvalidKey -> resources.getString(R.string.settings_invalid_key, result.providerName)
                 SaveResult.KeyNotSaved -> resources.getString(R.string.settings_key_not_saved)
             }
-            val saved = result == SaveResult.Saved
+            val worked = result == SaveResult.Saved
             snackbar.currentSnackbarData?.dismiss()
             snackbar.showSnackbar(
                 message = message,
-                withDismissAction = !saved,
-                duration = if (saved) SnackbarDuration.Short else SnackbarDuration.Long,
+                withDismissAction = !worked,
+                duration = if (worked) SnackbarDuration.Short else SnackbarDuration.Long,
             )
         }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
-            ScreenTopBar(stringResource(R.string.settings_service), onBack, stringResource(R.string.action_back))
+            ScreenTopBar(stringResource(R.string.settings_service), leave, stringResource(R.string.action_back))
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -541,7 +610,7 @@ fun ApiSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                     )
                     OutlinedTextField(
                         value = draft.model,
-                        onValueChange = { value -> change { it.copy(model = value) } },
+                        onValueChange = chooseModel,
                         label = { Text(stringResource(R.string.settings_model)) },
                         singleLine = true,
                         shape = MaterialTheme.shapes.medium,
@@ -574,6 +643,19 @@ fun ApiSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                         Text(status, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                     }
 
+                    if (selected == OPENROUTER_API_PROVIDER) {
+                        val model = draft.model.trim()
+                        ModelProviders(
+                            model = model,
+                            details = details[model],
+                            problem = detailsProblem,
+                            options = draft.options,
+                            onRouting = { routing -> change { it.copy(routing = routing) } },
+                            onRetry = { detailsAttempt++ },
+                        )
+                        SectionLabel(stringResource(R.string.providers_model_options))
+                    }
+
                     AppCard {
                         SwitchRow(AppIcons.Image, stringResource(R.string.settings_vision), draft.supportsVision) { value ->
                             change { it.copy(supportsVision = value) }
@@ -592,7 +674,7 @@ fun ApiSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Button(
-                onClick = save,
+                onClick = { save(false) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -610,12 +692,26 @@ fun ApiSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
         )
     }
 
+    if (leaving) {
+        UnsavedDialog(
+            onSave = {
+                leaving = false
+                save(true)
+            },
+            onDiscard = {
+                leaving = false
+                onBack()
+            },
+            onStay = { leaving = false },
+        )
+    }
+
     models?.let { list ->
         ModelDialog(
             models = list,
             onDismiss = { models = null },
             onSelect = { model ->
-                drafts[selected] = drafts.getValue(selected).copy(model = model)
+                chooseModel(model)
                 models = null
             },
         )
@@ -775,6 +871,21 @@ private fun ProviderPicker(selected: String, onSelect: (String) -> Unit) {
             }
         }
     }
+}
+
+/** Asked on the way out of a page whose changes only count once saved. */
+@Composable
+private fun UnsavedDialog(onSave: () -> Unit, onDiscard: () -> Unit, onStay: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onStay,
+        title = { Text(stringResource(R.string.unsaved_title)) },
+        text = { Text(stringResource(R.string.unsaved_body)) },
+        confirmButton = { TextButton(onClick = onSave) { Text(stringResource(R.string.action_save)) } },
+        dismissButton = {
+            TextButton(onClick = onStay) { Text(stringResource(R.string.action_cancel)) }
+            TextButton(onClick = onDiscard) { Text(stringResource(R.string.action_discard), color = MaterialTheme.colorScheme.error) }
+        },
+    )
 }
 
 @Composable

@@ -25,6 +25,7 @@ object AppIcons {
     val ChevronDown = icon("M6 9l6 6 6-6")
     val ChevronRight = icon("M9 6l6 6-6 6")
     val ArrowRight = icon("M5 12h14M13 6l6 6-6 6")
+    val ArrowUp = icon("M12 20V4M6 10l6-6 6 6")
     val ArrowDown = icon("M12 4v16M6 14l6 6 6-6")
 
     val History = icon("M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.4M3.5 4v4.4h4.4M12 7.5V12l3 1.8")
